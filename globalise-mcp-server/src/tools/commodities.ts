@@ -31,9 +31,10 @@ import {
   createConnectionState,
 } from '../utils/database.js';
 import { sanitizeFtsQuery, FTS_OPERATORS, FTS_AUTOQUOTE } from '../utils/fts.js';
+import { queryText } from '../utils/input-limits.js';
 
 export const lookupCommodityInputSchema = z.object({
-  query: z.string().optional()
+  query: queryText('query').optional()
     .describe(`Full-text search (SQLite FTS5) over Dutch + English labels, spelling variants, and the definition text. ${FTS_OPERATORS}. Matches on labels/variants rank above matches in the definition body. ${FTS_AUTOQUOTE} Omit to page through the whole glossary alphabetically.`),
   from: z.number().int().min(0).default(0)
     .describe('Pagination offset (default: 0)'),

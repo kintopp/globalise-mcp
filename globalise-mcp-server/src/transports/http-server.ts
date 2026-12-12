@@ -12,9 +12,10 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import express, { ErrorRequestHandler, Request, Response } from 'express';
+import express, { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from 'express';
 import cors from 'cors';
 import { createOriginGuard } from '../utils/origin.js';
+import { LANDING_PAGE_HTML } from './landing-page.js';
 
 // express.json only reads JSON bodies; the MCP adapter reads the rest.
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
@@ -43,6 +44,44 @@ const handleBodyRejection: ErrorRequestHandler = (err, _req, res, next) => {
   });
 };
 
+const RATE_WINDOW_MS = 60_000;
+/** Distinct IPs tracked at once; past this the table is cleared rather than grown. */
+const MAX_TRACKED_IPS = 10_000;
+
+/**
+ * Fixed-window per-IP limit on POST /mcp. In memory, so it is per process,
+ * which is all a single Railway instance needs. Client IPs are never logged.
+ */
+function createRateLimiter(perMinute: number): RequestHandler {
+  const windows = new Map<string, { start: number; count: number }>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const ip = req.ip ?? 'unknown';
+    let w = windows.get(ip);
+    if (!w || now - w.start >= RATE_WINDOW_MS) {
+      if (!w && windows.size >= MAX_TRACKED_IPS) {
+        for (const [key, entry] of windows) {
+          if (now - entry.start >= RATE_WINDOW_MS) windows.delete(key);
+        }
+        if (windows.size >= MAX_TRACKED_IPS) windows.clear();
+      }
+      w = { start: now, count: 0 };
+      windows.set(ip, w);
+    }
+    w.count += 1;
+    if (w.count <= perMinute) {
+      next();
+      return;
+    }
+    const retryAfter = Math.max(1, Math.ceil((w.start + RATE_WINDOW_MS - now) / 1000));
+    res.status(429).set('Retry-After', String(retryAfter)).json({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: `Too Many Requests: limit is ${perMinute} requests per minute per client; retry after ${retryAfter} s` },
+      id: null,
+    });
+  };
+}
+
 export interface HttpServerOptions {
   port?: number;
   /** CORS allowlist for browser-facing routes (response headers only). */
@@ -53,6 +92,8 @@ export interface HttpServerOptions {
   version?: string;
   /** Deployed commit (short SHA) reported by /health. */
   commit?: string;
+  /** Per-IP limit on POST /mcp, requests per minute; 0 disables it. */
+  rateLimitPerMinute?: number;
   /** Factory producing a fully configured MCP server, called per connection. */
   createServer: () => McpServer;
 }
@@ -68,12 +109,12 @@ export interface HttpServerHandle {
  * hook so the caller can drain both on shutdown.
  */
 export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
-  const { port = 3000, allowedOrigins = ['*'], name = 'mcp-server', version = 'unknown', commit = 'unknown', createServer } = options;
+  const { port = 3000, allowedOrigins = ['*'], name = 'mcp-server', version = 'unknown', commit = 'unknown', rateLimitPerMinute = 300, createServer } = options;
 
   const app = express();
 
-  // Behind Railway's proxy: required so express (and the SDK's rate limiter)
-  // reads the client IP from X-Forwarded-For instead of throwing
+  // Behind Railway's proxy: required so req.ip (the rate limiter's key) is the
+  // client from X-Forwarded-For, not the proxy
   app.set('trust proxy', 1);
 
   // Middleware
@@ -153,7 +194,11 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
    * down when the response ends. No session IDs; every request is
    * self-contained.
    */
-  app.post('/mcp', originGuard, parseMcpBody, async (req: Request, res: Response) => {
+  const rateLimit: RequestHandler = rateLimitPerMinute > 0
+    ? createRateLimiter(rateLimitPerMinute)
+    : (_req, _res, next) => next();
+
+  app.post('/mcp', originGuard, rateLimit, parseMcpBody, async (req: Request, res: Response) => {
     try {
       await handleMcp(req, res, req.body);
     } catch (error) {
@@ -181,7 +226,20 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
     });
   };
 
-  app.get('/mcp', originGuard, methodNotAllowed('Method Not Allowed: this server runs stateless Streamable HTTP (POST only)'));
+  // Browsers get a short explanation; MCP clients (Accept: text/event-stream,
+  // application/json or */*) still get the 405.
+  const wantsHtml = (req: Request) => req.accepts(['json', 'html']) === 'html';
+  const landingPage = (req: Request, res: Response, next: NextFunction) => {
+    res.vary('Accept');
+    if (!wantsHtml(req)) {
+      next();
+      return;
+    }
+    res.type('html').send(LANDING_PAGE_HTML);
+  };
+
+  app.get('/', landingPage);
+  app.get('/mcp', originGuard, landingPage, methodNotAllowed('Method Not Allowed: this server runs stateless Streamable HTTP (POST only)'));
   app.delete('/mcp', originGuard, methodNotAllowed('Method Not Allowed: stateless server, no sessions to terminate'));
 
   // ==========================================================================
@@ -198,6 +256,7 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
     console.error(`[HTTP]   GET  http://localhost:${port}/health`);
     console.error(`[HTTP]   GET  http://localhost:${port}/archival-index.sqlite.gz`);
     console.error(`[HTTP] CORS: ${allowedOrigins.join(', ')}`);
+    console.error(`[HTTP] Rate limit: ${rateLimitPerMinute > 0 ? `${rateLimitPerMinute}/min per IP on POST /mcp` : 'off'}`);
     console.error('='.repeat(65));
   });
 

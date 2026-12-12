@@ -13,10 +13,11 @@ import {
   documentMetadataSchema,
   documentUrlsSchema,
 } from './document.js';
+import { shortText } from '../utils/input-limits.js';
 
 // Navigate Tool
 export const navigateInputSchema = z.object({
-  currentDocumentId: z.string()
+  currentDocumentId: shortText('currentDocumentId')
     .min(1, "Document ID cannot be empty")
     .describe('Current document ID or URN (e.g., "NL-HaNA_1.04.02_9966_0106" or "urn:globalise:NL-HaNA_1.04.02_9966_0106")'),
   direction: z.enum(['next', 'previous', 'prev'])

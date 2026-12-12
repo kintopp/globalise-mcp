@@ -15,17 +15,18 @@ import { DocumentResponse } from '../utils/types.js';
 import { languageSchema, mapPageLanguages } from '../utils/languages.js';
 import { normalizeLicense } from './document.js';
 import { findArchivalDocuments } from './archival-index.js';
+import { shortText, textList } from '../utils/input-limits.js';
 
 /**
  * Input schema for the document viewer UI tool
  */
 export const viewDocumentUiInputSchema = z.object({
-  documentId: z.string()
+  documentId: shortText('documentId')
     .min(1, 'Document ID cannot be empty')
     .describe('Document ID or URN (e.g., "NL-HaNA_1.04.02_9966_0106" or "urn:globalise:NL-HaNA_1.04.02_9966_0106")'),
-  highlightTerms: z.array(z.string()).optional().default([])
+  highlightTerms: textList('highlightTerms').optional().default([])
     .describe('Search terms to highlight in the transcription'),
-  viewUUID: z.string().optional()
+  viewUUID: shortText('viewUUID').optional()
     .describe('Existing viewer session to preserve (in-viewer page navigation). When live, the same UUID is kept and the page is swapped. Omit on first open.'),
 });
 

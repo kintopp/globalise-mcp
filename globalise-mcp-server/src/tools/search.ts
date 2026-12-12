@@ -12,6 +12,7 @@ import { languageSchema, zipLanguages } from '../utils/languages.js';
 import { expandInventoryRanges, normalizeInventoryList, resolveInventoryScope } from '../utils/inventory-scope.js';
 import { assertYearWindow, resolveInventoriesByYear, INDEX_COVERAGE_CAVEAT } from './archival-index.js';
 import { joinNotes } from '../utils/notes.js';
+import { queryText, textList, year, stringOrList } from '../utils/input-limits.js';
 
 /**
  * ISO 639-3 code to human-readable label mapping for languages in the GLOBALISE corpus.
@@ -88,24 +89,24 @@ interface SearchInput {
 
 // Consolidated public tool schema (R6): one search tool with composable filters
 export const searchTranscriptionsInputSchema = z.object({
-  query: z.string()
+  query: queryText('query')
     .min(1, 'Search query cannot be empty')
     .optional()
     .default('*')
     .describe('Search query (Elasticsearch). A space means OR — matches pages with ANY term; write uppercase AND for all-terms (peper AND koffie). Also NOT, wildcards (* ?, including leading *schip), fuzzy ~N (the key tool for HTR/OCR spelling noise — coffij~1 over koffie), exact phrases in quotes, proximity ("phrase"~N). NB: opposite default from globalise_find_archival_documents (FTS5, where space = AND). Defaults to "*" (match everything) — combine with filters and size=1 to get aggregation statistics cheaply.'),
-  inventoryNumber: z.union([z.string(), z.array(z.string())])
+  inventoryNumber: stringOrList('inventoryNumber', '9966')
     .optional()
     .describe('Restrict to inventory number(s). Single: "9966" or multiple: ["9966", "4293"]. Unions with inventoryRange.'),
-  inventoryRange: z.union([z.string(), z.array(z.string())])
+  inventoryRange: stringOrList('inventoryRange', '1053-4454')
     .optional()
     .describe('Restrict to an inclusive span of inventory numbers, "A-B" (one or several). Expanded server-side, so a whole series is one filter: "1053-4454" = Overgekomen Brieven en Papieren (chronological, 1607-1794), "7527-11024" = Zeeland chamber copies. Lettered part-inventories (9014A) are not matched by a range — list them in inventoryNumber.'),
-  yearFrom: z.number().int()
+  yearFrom: year('yearFrom')
     .optional()
     .describe(`Earliest year (inclusive) — resolved via the local archival index to the inventories whose finding-aid dates overlap the window, then applied as an inventory filter (intersecting any inventoryNumber/inventoryRange). Approximate: most inventories span 1-3 years, and ${INDEX_COVERAGE_CAVEAT} — the note reports the resolved count.`),
-  yearTo: z.number().int()
+  yearTo: year('yearTo')
     .optional()
     .describe('Latest year (inclusive); see yearFrom. Either bound may be given alone.'),
-  languages: z.array(z.string())
+  languages: textList('languages')
     .optional()
     .describe('Filter by language(s), as ISO 639-3 codes ("nld", "fas") or English names ("Dutch", "Persian"); mixing is fine. Default: documents matching ANY listed language.'),
   matchAll: z.boolean()

@@ -8,26 +8,27 @@ import { ensureDatabaseFile, takeProvisionReport, formatMb, getDatabase, isDatab
 import { ToolError } from '../utils/errors.js';
 import { sanitizeFtsQuery, FTS_OPERATORS, FTS_AUTOQUOTE } from '../utils/fts.js';
 import { normalizeInventoryList } from '../utils/inventory-scope.js';
+import { queryText, shortText, year, stringOrList } from '../utils/input-limits.js';
 
 // Input schema for archival index queries
 export const findArchivalDocumentsInputSchema = z.object({
   source: z.enum(['obp', 'gm', 'all']).default('all')
     .describe('Data source: "obp" (Digitized Indexes, ~227K docs), "gm" (Generale Missiven, ~950 letters), "all" (both)'),
-  query: z.string().optional()
+  query: queryText('query').optional()
     .describe(`Full-text search in descriptions (SQLite FTS5). ${FTS_OPERATORS}, and (expr) grouping. ${FTS_AUTOQUOTE} (Implicit-AND before a group like \`compagnie (a OR b)\` is rejected by FTS5 itself — write \`compagnie AND (a OR b)\`.) Descriptions are one-line catalogue headings, not a subject index, so prefer the structured filters (settlement/year/inventory) for discovery.`),
-  inventoryNumber: z.union([z.string(), z.array(z.string())]).optional()
+  inventoryNumber: stringOrList('inventoryNumber', '1543').optional()
     .describe('Filter by inventory number(s). Single: "1543" or multiple: ["1543", "1068"]'),
-  settlement: z.string().optional()
+  settlement: shortText('settlement').optional()
     .describe('Filter by settlement name (OBP only) — the VOC office the papers came *from* (origin), not the subject. Exact match on one value. Mostly one spelling per place, but unpredictable (e.g. "Malakka" NOT "Malacca"; "Ceylon" NOT the period "Ceijlon"), and a few places are split across spellings (e.g. "Kanton" and "Canton"): run once with includeAggregations, copy every variant from the settlements breakdown (top 20; narrow with yearFrom/yearTo or inventoryNumber to surface a minor office), and run once per variant. Examples: "Ceylon", "Batavia", "Malakka".'),
-  yearFrom: z.number().int().optional()
+  yearFrom: year('yearFrom').optional()
     .describe('Filter by earliest year (inclusive). Example: 1700'),
-  yearTo: z.number().int().optional()
+  yearTo: year('yearTo').optional()
     .describe('Filter by latest year (inclusive). Example: 1750'),
   folioFrom: z.number().int().optional()
     .describe('Filter by folio range start (OBP only, requires inventoryNumber)'),
   folioTo: z.number().int().optional()
     .describe('Filter by folio range end (OBP only, requires inventoryNumber)'),
-  chamber: z.string().optional()
+  chamber: shortText('chamber').optional()
     .describe('Filter by VOC chamber (GM only). Values: "Amsterdam", "Zeeland"'),
   htrAvailable: z.boolean().optional()
     .describe('Filter on the IJsberg sub-project flag (GM only). NOT a reliable "has transcriptions" flag: it effectively marks chamber=Zeeland (all 70 Zeeland letters true, all 876 Amsterdam false), yet many Amsterdam inventories ARE transcribed in GLOBALISE. To find letters you can actually read, take the inventoryNumber and probe globalise_search_transcriptions(query="*", size=1) instead of filtering on this.'),

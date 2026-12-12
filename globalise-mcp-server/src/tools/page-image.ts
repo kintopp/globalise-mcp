@@ -27,11 +27,12 @@ import { fetchIiifDims } from '../utils/iiif-info.js';
 import { readImageDimensions } from '../utils/image-dimensions.js';
 import { viewerQueues, resolveActiveViewer, implicitViewerDiscoveryAllowed, enqueueCommands } from '../utils/viewer-session.js';
 import { DocumentResponse } from '../utils/types.js';
+import { shortText } from '../utils/input-limits.js';
 
 export const inspectPageImageInputSchema = z.object({
-  documentId: z.string().min(1, 'Document ID cannot be empty')
+  documentId: shortText('documentId').min(1, 'Document ID cannot be empty')
     .describe('Document ID or URN (e.g., "NL-HaNA_1.04.02_9966_0106" or "urn:globalise:NL-HaNA_1.04.02_9966_0106")'),
-  region: z.string().default('full')
+  region: shortText('region').default('full')
     .refine((v) => IIIF_REGION_RE.test(v), {
       message: "Invalid IIIF region. Use 'full', 'square', 'x,y,w,h' (pixels), 'pct:x,y,w,h' (percentages), or 'crop_pixels:x,y,w,h' (explicit full-image pixels).",
     })
@@ -47,7 +48,7 @@ export const inspectPageImageInputSchema = z.object({
     .describe('Clockwise rotation in degrees'),
   quality: z.enum(['default', 'gray']).default('default')
     .describe("Image quality — 'gray' can help read faint ink or inscriptions"),
-  viewUUID: z.string().optional()
+  viewUUID: shortText('viewUUID').optional()
     .describe('Viewer session to steer — from a highlight message ("… in viewer <uuid>") or a globalise_view_document_ui result. Pass it to auto-zoom that viewer. When omitted, a local (stdio) server finds an open viewer for this page; a remote (HTTP) server does not.'),
   navigateViewer: z.boolean().default(true)
     .describe("Auto-navigate the open viewer to the inspected region (no effect when region is 'full' or no viewer is open)."),

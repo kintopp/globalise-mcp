@@ -118,7 +118,8 @@ async function main() {
     await exercise(b, 'B. stdio / pin 2026-07-28', 'modern');
 
     const proc = spawn(process.execPath, [serverEntry], {
-      env: { ...process.env, TRANSPORT: 'http', PORT: String(PORT) },
+      // D2 sends 1,025 POSTs from one IP; test-http-surface.ts covers the limiter.
+      env: { ...process.env, TRANSPORT: 'http', PORT: String(PORT), RATE_LIMIT_PER_MINUTE: '0' },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     child = proc;

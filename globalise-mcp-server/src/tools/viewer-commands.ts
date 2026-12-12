@@ -16,14 +16,15 @@ import {
   type DeliveryState,
 } from '../utils/iiif.js';
 import { viewerQueues, enqueueCommands, MAX_PENDING_COMMANDS, type ViewerCommand } from '../utils/viewer-session.js';
+import { shortText } from '../utils/input-limits.js';
 
 export const navigateViewerInputSchema = z.object({
-  viewUUID: z.string().describe('Viewer UUID from a prior globalise_view_document_ui call'),
+  viewUUID: shortText('viewUUID').describe('Viewer UUID from a prior globalise_view_document_ui call'),
   commands: z.array(z.object({
     action: z.enum(['navigate']).describe(
       "Command type: 'navigate' zooms/pans the viewer to a region (needs region)."),
-    region: z.string().optional().describe("IIIF region (required for navigate): 'full', 'square', 'pct:x,y,w,h', 'crop_pixels:x,y,w,h', or 'x,y,w,h'"),
-    relativeTo: z.string().optional().describe(
+    region: shortText('region').optional().describe("IIIF region (required for navigate): 'full', 'square', 'pct:x,y,w,h', 'crop_pixels:x,y,w,h', or 'x,y,w,h'"),
+    relativeTo: shortText('relativeTo').optional().describe(
       "Crop region from a prior globalise_inspect_page_image call. When provided, " +
       "'region' is interpreted as coordinates within that crop's local space and " +
       'projected to full-image space by the server. Use pct: region values directly, ' +

@@ -7,6 +7,7 @@ import { getCachedApiGet, buildUrl, API_CONFIG, VIEWER_URL_PREFIX, documentCache
 import { normalizeDocumentId, parseDocumentId } from '../utils/document-id.js';
 import { DocumentResponse } from '../utils/types.js';
 import { languageSchema, mapPageLanguages } from '../utils/languages.js';
+import { shortText } from '../utils/input-limits.js';
 
 /**
  * Normalize the upstream `metadata.comment` field, which carries the page
@@ -22,7 +23,7 @@ export function normalizeLicense(comment: string | undefined): string | undefine
 
 // Public tool input: just the document ID; annotations and text are always included
 export const getDocumentInputSchema = z.object({
-  documentId: z.string()
+  documentId: shortText('documentId')
     .min(1, "Document ID cannot be empty")
     .describe('Document ID or URN (e.g., "NL-HaNA_1.04.02_9966_0106" or "urn:globalise:NL-HaNA_1.04.02_9966_0106")'),
 });
