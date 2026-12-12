@@ -279,9 +279,9 @@ async function main() {
   }
 
   console.log('6c. input limits and bad types are rejected before any upstream call');
-  const tooLong = await expectValidationError('globalise_search_transcriptions', { query: 'peper '.repeat(200) });
+  const tooLong = await expectValidationError('globalise_search_transcriptions', { query: 'peper '.repeat(400) });
   check(
-    tooLong === 'Input validation error: Invalid arguments for tool globalise_search_transcriptions: query: query must be at most 1000 characters',
+    tooLong === 'Input validation error: Invalid arguments for tool globalise_search_transcriptions: query: query must be at most 2000 characters',
     `over-long query names the limit (got: ${tooLong})`,
   );
   const badYear = await expectValidationError('globalise_find_archival_documents', { yearFrom: 12345 });

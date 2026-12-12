@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Bounds on free-text arguments, checked before any upstream call or SQL query. */
-export const MAX_QUERY_CHARS = 1000;
+export const MAX_QUERY_CHARS = 2000;
 export const MAX_FIELD_CHARS = 200;
 export const MAX_LIST_ITEMS = 200;
 
