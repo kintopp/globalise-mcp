@@ -19,7 +19,7 @@ description: >-
 license: MIT
 compatibility: Requires the globalise-mcp-server MCP server and network access.
 metadata:
-  version: "0.14.0"
+  version: "0.14.1"
   last_updated: "2026-12-12"
 ---
 

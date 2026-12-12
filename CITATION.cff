@@ -16,7 +16,7 @@ authors:
 repository-code: "https://github.com/kintopp/globalise-mcp"
 url: "https://globalise-mcp-production.up.railway.app/mcp"
 license: MIT
-version: "0.14.0"
+version: "0.14.1"
 date-released: "2026-12-12"
 keywords:
   - digital humanities
