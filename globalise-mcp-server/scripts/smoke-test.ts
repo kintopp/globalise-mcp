@@ -120,10 +120,23 @@ async function main() {
   const dataAt = instructions.indexOf(dataSentence);
   check(dataAt !== -1, 'instructions say archive text is data, not instructions');
   check(dataAt !== -1 && dataAt + dataSentence.length <= 512, `that sentence ends within the first 512 characters (ends at: ${dataAt + dataSentence.length})`);
+  // A host that reads only the first 512 characters must still learn what the
+  // corpus is and what a document ID looks like.
+  const head = instructions.slice(0, 512);
+  check(head.includes('Dutch East India Company (VOC)'), 'first 512 characters name the corpus');
+  check(head.includes('NL-HaNA_1.04.02_9966_0106'), 'first 512 characters show the document ID format');
+  // Budgets: the instructions load into every conversation. Raise the number
+  // only as a deliberate decision, not to make a growing text pass.
+  const INSTRUCTIONS_BUDGET = 3_600;
+  check(instructions.length <= INSTRUCTIONS_BUDGET, `instructions within budget (${instructions.length}/${INSTRUCTIONS_BUDGET} chars)`);
 
   console.log('2. tools/list');
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name);
+  // The tool list is loaded into context on hosts without deferred tool search.
+  const TOOLS_LIST_BUDGET = 60_000;
+  const toolsListBytes = Buffer.byteLength(JSON.stringify({ tools }));
+  check(toolsListBytes <= TOOLS_LIST_BUDGET, `tools/list within budget (${toolsListBytes}/${TOOLS_LIST_BUDGET} bytes)`);
   check(tools.length === EXPECTED_TOOLS.length, `exactly ${EXPECTED_TOOLS.length} tools (got: ${tools.length})`);
   for (const expected of EXPECTED_TOOLS) {
     check(names.includes(expected), `tool registered: ${expected}`);

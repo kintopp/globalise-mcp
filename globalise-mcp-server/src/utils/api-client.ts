@@ -2,7 +2,16 @@
  * API client utilities for GLOBALISE Transcriptions Viewer API
  */
 
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LRUCache } from './cache.js';
+import { resolveVersion } from './build-info.js';
+
+/**
+ * Sent on every upstream request, so the KNAW and Nationaal Archief operators
+ * can tell this client apart and reach its maintainer instead of blocking it.
+ */
+export const USER_AGENT = `globalise-mcp-server/${resolveVersion(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))} (+https://github.com/kintopp/globalise-mcp)`;
 
 export const API_CONFIG = {
   // Overridable so offline tests can point the server at a local stub of the upstream.
@@ -297,7 +306,11 @@ async function apiFetchOnce<T>(url: string, timeoutMs: number, init?: RequestIni
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...(init?.headers as Record<string, string> | undefined), 'User-Agent': USER_AGENT },
+      signal: controller.signal,
+    });
 
     if (!response.ok) {
       throw createHttpError(response, url);
@@ -353,7 +366,7 @@ async function apiFetchBinaryOnce(url: string, timeoutMs: number): Promise<{ bas
 
   try {
     const response = await fetch(url, {
-      headers: { Accept: 'image/jpeg, image/*' },
+      headers: { Accept: 'image/jpeg, image/*', 'User-Agent': USER_AGENT },
       signal: controller.signal,
     });
 

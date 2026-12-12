@@ -1,5 +1,5 @@
 /**
- * Retry behaviour of the API client, driven through apiGet with a stubbed
+ * Retry behaviour and request headers of the API client, driven through apiGet with a stubbed
  * fetch returning real Response objects. Failure modes pinned:
  *   - a Retry-After over the ceiling must fail fast with the rate-limit error,
  *     not sleep for minutes or retry earlier than the server allowed
@@ -8,12 +8,14 @@
  *     header's real name
  *   - a past or unparseable Retry-After falls back to exponential backoff
  *   - a 404 is not retried
+ *   - a request goes upstream without an identifying User-Agent, or the POST
+ *     path's own headers (Content-Type) are lost when it is added
  *
  * Run with: npm run test:api-client
  */
 
-import { API_CONFIG, apiGet, ErrorType, type ApiError } from '../src/utils/api-client.js';
-import { check, finish, withStubbedFetch } from './test-utils.js';
+import { API_CONFIG, apiGet, apiGetBinary, apiPost, ErrorType, type ApiError } from '../src/utils/api-client.js';
+import { check, finish, withRecordingFetch, withStubbedFetch } from './test-utils.js';
 
 // The backoff base is read per call; shrink it so the suite does not sleep
 // through real 1s steps. Section 3 relies on it staying well under 1s.
@@ -72,6 +74,26 @@ console.log('5. a 404 is not retried');
 {
   const r = await run([() => new Response('', { status: 404 }), ok]);
   check(r.calls === 1 && r.error?.type === ErrorType.NOT_FOUND, `one call, NOT_FOUND (got ${r.calls}, ${r.error?.type})`);
+}
+
+console.log('6. every upstream request identifies the client');
+{
+  const UA = /^globalise-mcp-server\/\d+\.\d+\.\d+ \(\+https:\/\/github\.com\/kintopp\/globalise-mcp\)$/;
+  const sent: Array<Headers> = [];
+  await withRecordingFetch((_url, init) => {
+    sent.push(new Headers(init?.headers));
+    return new Response('{}', { headers: { 'content-type': 'image/jpeg' } });
+  }, async () => {
+    await apiGet(URL_);
+    await apiPost(URL_, { text: 'peper' });
+    await apiGetBinary(URL_);
+  });
+  const labels = ['GET', 'POST', 'binary GET'];
+  for (const [i, h] of sent.entries()) {
+    check(UA.test(h.get('user-agent') ?? ''), `${labels[i]} sends User-Agent name/version (+repo) (got: ${h.get('user-agent')})`);
+  }
+  check(sent.length === 3, `three requests recorded (got ${sent.length})`);
+  check(sent[1]?.get('content-type') === 'application/json', `POST keeps its Content-Type (got: ${sent[1]?.get('content-type')})`);
 }
 
 finish('API-client tests');

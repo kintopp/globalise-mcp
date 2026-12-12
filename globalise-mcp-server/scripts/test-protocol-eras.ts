@@ -2,7 +2,9 @@
  * Protocol-era matrix: the server must serve both the 2025-era (legacy) and
  * 2026-07-28 (modern) protocols over stdio and HTTP. Each connection asserts
  * the negotiated era, tool listing, an offline tool call and the MCP Apps
- * resource read; the HTTP child also answers /health, and is then SIGTERMed
+ * resource read; the HTTP child also answers /health, returns the 2026-07-28
+ * error bodies (-32022 unsupported version, -32020 header/body mismatch),
+ * server/discover and tools/list cache hints, and is then SIGTERMed
  * while a modern subscriptions/listen stream is open, to prove the shutdown
  * drains (exit 0, no forced-exit backstop) and closes the stream. On a hung
  * drain the backstop also exits 0, which is why the backstop and elapsed
@@ -156,6 +158,58 @@ async function main() {
     check(overText.status === 413, `oversized non-JSON body refused with 413 (got: ${overText.status})`);
     const underText = await postBody('text/plain', 900 * 1024);
     check(underText.status !== 413, `non-JSON body under the limit is not a 413 (got: ${underText.status})`);
+
+    // The SDK produces these; the checks guard the wire contract across SDK upgrades.
+    type ModernReply = {
+      error?: { code?: number; data?: { supported?: string[] } };
+      result?: { supportedVersions?: string[]; capabilities?: { tools?: unknown }; instructions?: string; resultType?: string; ttlMs?: number; cacheScope?: string };
+    };
+    console.log('D1b. 2026-07-28 error bodies, server/discover and cache hints');
+    const modernPost = async (method: string, headerMethod: string, version = MODERN_REVISION) => {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'mcp-protocol-version': version,
+          'mcp-method': headerMethod,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method,
+          params: {
+            _meta: {
+              'io.modelcontextprotocol/protocolVersion': version,
+              'io.modelcontextprotocol/clientInfo': { name: 'globalise-era-test', version: '1.0.0' },
+              'io.modelcontextprotocol/clientCapabilities': {},
+            },
+          },
+        }),
+      });
+      return { status: r.status, body: (await r.json().catch(() => undefined)) as ModernReply | undefined };
+    };
+    const badVersion = await modernPost('tools/list', 'tools/list', '1900-01-01');
+    check(
+      badVersion.status === 400 && badVersion.body?.error?.code === -32022 && badVersion.body.error.data?.supported?.includes(MODERN_REVISION),
+      `unsupported version: 400 / -32022 listing the supported versions (got: ${badVersion.status} ${JSON.stringify(badVersion.body?.error)?.slice(0, 160)})`,
+    );
+    const mismatch = await modernPost('tools/list', 'tools/call');
+    check(
+      mismatch.status === 400 && mismatch.body?.error?.code === -32020,
+      `Mcp-Method header disagreeing with the body: 400 / -32020 (got: ${mismatch.status} ${mismatch.body?.error?.code})`,
+    );
+    const discover = await modernPost('server/discover', 'server/discover');
+    const disc = discover.body?.result;
+    check(
+      discover.status === 200 && disc?.supportedVersions?.includes(MODERN_REVISION) && disc.capabilities?.tools !== undefined && typeof disc.instructions === 'string' && disc.instructions.length > 0,
+      `server/discover returns versions, tool capability and instructions (got: ${discover.status})`,
+    );
+    const listed = (await modernPost('tools/list', 'tools/list')).body?.result;
+    check(
+      listed?.resultType === 'complete' && typeof listed.ttlMs === 'number' && ['private', 'public'].includes(listed.cacheScope ?? ''),
+      `tools/list carries cache hints (got: resultType=${listed?.resultType} ttlMs=${listed?.ttlMs} cacheScope=${listed?.cacheScope})`,
+    );
 
     // A listen stream the client abandons must be torn down, or it stays
     // registered and its keep-alive queues chunks forever (heap leak). The

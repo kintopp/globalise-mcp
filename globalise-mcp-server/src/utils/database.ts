@@ -17,6 +17,7 @@ import { randomUUID } from 'crypto';
 import { Readable, PassThrough } from 'stream';
 import { pipeline } from 'stream/promises';
 import { createGunzip } from 'zlib';
+import { USER_AGENT } from './api-client.js';
 
 /**
  * Driver type aliases re-exported from the wrapper. Consumers reference these
@@ -347,7 +348,7 @@ async function downloadArchivalDb(url: string, target: string): Promise<void> {
   // as a filesystem error, not after a 27 MB download.
   mkdirSync(dirname(target), { recursive: true });
 
-  const headers: Record<string, string> = { accept: 'application/octet-stream' };
+  const headers: Record<string, string> = { accept: 'application/octet-stream', 'user-agent': USER_AGENT };
   if (process.env.ARCHIVAL_DB_TOKEN) {
     headers.authorization = `Bearer ${process.env.ARCHIVAL_DB_TOKEN}`;
   }
