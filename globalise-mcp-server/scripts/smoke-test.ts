@@ -284,9 +284,9 @@ async function main() {
     tooLong === 'Input validation error: Invalid arguments for tool globalise_search_transcriptions: query: query must be at most 1000 characters',
     `over-long query names the limit (got: ${tooLong})`,
   );
-  const badYear = await expectValidationError('globalise_find_archival_documents', { yearFrom: 1066 });
+  const badYear = await expectValidationError('globalise_find_archival_documents', { yearFrom: 12345 });
   check(
-    badYear === 'Input validation error: Invalid arguments for tool globalise_find_archival_documents: yearFrom: yearFrom must be between 1500 and 1900',
+    badYear === 'Input validation error: Invalid arguments for tool globalise_find_archival_documents: yearFrom: yearFrom must be between 0 and 9999',
     `out-of-range year names the bounds (got: ${badYear})`,
   );
   const badType = await expectValidationError('globalise_find_archival_documents', { inventoryNumber: 1543 });

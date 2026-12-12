@@ -95,7 +95,7 @@ import {
   pollViewerCommandsOutputSchema,
 } from './tools/viewer-commands.js';
 import { drainQueue } from './utils/viewer-session.js';
-import { acceptNullAsOmitted } from './utils/null-args.js';
+import { toolInput } from './utils/null-args.js';
 import { shortText } from './utils/input-limits.js';
 
 // Get __dirname equivalent for ES modules
@@ -334,9 +334,8 @@ function outputSchemaField<T>(outputSchema: T): { outputSchema: T } | Record<str
  *
  * Also emits one JSON line per call on stderr — `{tool, ms, ok, error?}`.
  * Arguments are deliberately not logged: they carry users' query text.
- * `log: false` opts a tool out
- * (only globalise_poll_viewer_commands: the viewer iframe polls it every
- * 1-4 s, which would drown the log — the same exemption rijksmuseum makes).
+ * `log: false` opts a tool out (only globalise_poll_viewer_commands: the
+ * viewer iframe polls it every 1-4 s, which would drown the log).
  */
 async function runTool(
   name: string,
@@ -443,19 +442,18 @@ function registerJsonTool<Schema extends z.ZodType>(
 /**
  * .strict() variants derived once at module scope: createServer() runs per
  * HTTP request, so deriving them inside registerJsonTool would repeat the
- * work on every request. acceptNullAsOmitted wraps each so a host's `null`
- * for an omitted argument validates.
+ * work on every request.
  */
-const searchToolInputSchema = acceptNullAsOmitted(searchTranscriptionsInputSchema.strict());
-const retrieveToolInputSchema = acceptNullAsOmitted(getDocumentInputSchema.strict());
-const navigateToolInputSchema = acceptNullAsOmitted(navigateInputSchema.strict());
-const findArchivalToolInputSchema = acceptNullAsOmitted(findArchivalDocumentsInputSchema.strict());
-const lookupCommodityToolInputSchema = acceptNullAsOmitted(lookupCommodityInputSchema.strict());
-const lookupMeasureToolInputSchema = acceptNullAsOmitted(lookupMeasureInputSchema.strict());
-const viewDocumentUiToolInputSchema = acceptNullAsOmitted(viewDocumentUiInputSchema.strict());
-const inspectPageImageToolInputSchema = acceptNullAsOmitted(inspectPageImageInputSchema.strict());
-const navigateViewerToolInputSchema = acceptNullAsOmitted(navigateViewerInputSchema.strict());
-const pollViewerCommandsInputSchema = acceptNullAsOmitted(z.object({ viewUUID: shortText('viewUUID') }).strict());
+const searchToolInputSchema = toolInput(searchTranscriptionsInputSchema);
+const retrieveToolInputSchema = toolInput(getDocumentInputSchema);
+const navigateToolInputSchema = toolInput(navigateInputSchema);
+const findArchivalToolInputSchema = toolInput(findArchivalDocumentsInputSchema);
+const lookupCommodityToolInputSchema = toolInput(lookupCommodityInputSchema);
+const lookupMeasureToolInputSchema = toolInput(lookupMeasureInputSchema);
+const viewDocumentUiToolInputSchema = toolInput(viewDocumentUiInputSchema);
+const inspectPageImageToolInputSchema = toolInput(inspectPageImageInputSchema);
+const navigateViewerToolInputSchema = toolInput(navigateViewerInputSchema);
+const pollViewerCommandsInputSchema = toolInput(z.object({ viewUUID: shortText('viewUUID') }));
 
 // UI Resource URI and tool name for the Document Viewer MCP App
 const DOCUMENT_VIEWER_RESOURCE_URI = 'ui://globalise/document-viewer.html';

@@ -1,7 +1,7 @@
 /**
  * Shared pass/fail accounting and stubs for the plain-Node test scripts.
  */
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -242,4 +242,34 @@ export async function startUpstreamStub(
     // The spawned server keeps its connection alive; drop it so close() returns promptly.
     close: () => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }),
   };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export interface Health { status?: string; version?: string; commit?: string }
+
+/** Poll a spawned HTTP server's /health until it answers 200; resolves with its body. */
+export async function waitForHealth(child: ChildProcess, port: number, timeoutMs: number): Promise<Health> {
+  // A stale server on the port would answer /health while our child dies with EADDRINUSE.
+  let exited = false;
+  child.on('exit', () => {
+    exited = true;
+  });
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (exited) throw new Error('HTTP server exited before /health was ready (port in use?)');
+    try {
+      const res = await fetch(`http://localhost:${port}/health`);
+      if (res.status === 200) {
+        const body = (await res.json()) as Health;
+        await sleep(100);
+        if (exited) throw new Error('HTTP server exited before /health was ready (port in use?)');
+        return body;
+      }
+    } catch {
+      // not up yet
+    }
+    await sleep(50);
+  }
+  throw new Error(`/health did not become ready within ${timeoutMs}ms`);
 }

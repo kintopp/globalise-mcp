@@ -5,9 +5,10 @@ export const MAX_QUERY_CHARS = 1000;
 export const MAX_FIELD_CHARS = 200;
 export const MAX_LIST_ITEMS = 200;
 
-/** Covers every finding-aid year bar one 1983 typo; the corpus itself ends ~1800. */
-export const YEAR_MIN = 1500;
-export const YEAR_MAX = 1900;
+/** Wide on purpose: callers pass yearTo 2000 or yearFrom 0 to mean "open-ended". */
+export const YEAR_MIN = 0;
+export const YEAR_MAX = 9999;
+const YEAR_RANGE = `between ${YEAR_MIN} and ${YEAR_MAX}`;
 
 export const queryText = (field: string) =>
   z.string().max(MAX_QUERY_CHARS, `${field} must be at most ${MAX_QUERY_CHARS} characters`);
@@ -20,8 +21,8 @@ export const textList = (field: string) =>
 
 export const year = (field: string) =>
   z.number().int()
-    .min(YEAR_MIN, `${field} must be between ${YEAR_MIN} and ${YEAR_MAX}`)
-    .max(YEAR_MAX, `${field} must be between ${YEAR_MIN} and ${YEAR_MAX}`);
+    .min(YEAR_MIN, `${field} must be ${YEAR_RANGE}`)
+    .max(YEAR_MAX, `${field} must be ${YEAR_RANGE}`);
 
 /** A string or an array of strings; a wrong type names both accepted forms. */
 export const stringOrList = (field: string, example: string) =>

@@ -18,14 +18,13 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, finish } from './test-utils.js';
+import { check, finish, waitForHealth } from './test-utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverEntry = path.join(__dirname, '..', 'dist', 'index.js');
 const PORT = 3921;
 const LIMIT = 5;
 const base = `http://localhost:${PORT}`;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const INIT = JSON.stringify({
   jsonrpc: '2.0',
@@ -46,21 +45,9 @@ async function main() {
     env: { ...process.env, TRANSPORT: 'http', PORT: String(PORT), RATE_LIMIT_PER_MINUTE: String(LIMIT) },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
-  let exited = false;
-  proc.on('exit', () => { exited = true; });
 
   try {
-    const deadline = Date.now() + 10_000;
-    for (;;) {
-      if (exited) throw new Error('HTTP server exited before it was ready (port in use?)');
-      if (Date.now() > deadline) throw new Error('HTTP server did not become ready');
-      try {
-        if ((await fetch(`${base}/health`)).ok) break;
-      } catch {
-        // not up yet
-      }
-      await sleep(50);
-    }
+    await waitForHealth(proc, PORT, 10_000);
 
     console.log('1. per-IP rate limit on POST /mcp');
     const statuses: number[] = [];

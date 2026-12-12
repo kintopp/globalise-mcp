@@ -16,10 +16,11 @@ function stripNullKeys(value: unknown): unknown {
 }
 
 /**
- * Some hosts send `null` for omitted optional arguments. Treat it as omitted so
- * defaults still apply. Zod emits a preprocess pipe's JSON schema from its
- * output side, so the advertised schema stays identical to `schema`'s.
+ * A tool's input schema: strict, so unknown params are rejected rather than
+ * stripped, and tolerant of hosts that send `null` for omitted optional
+ * arguments, so defaults still apply. Zod emits a preprocess pipe's JSON
+ * schema from its output side, so the advertised schema is the strict object's.
  */
-export function acceptNullAsOmitted<T extends z.ZodType>(schema: T) {
-  return z.preprocess(stripNullKeys, schema);
+export function toolInput<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  return z.preprocess(stripNullKeys, schema.strict());
 }

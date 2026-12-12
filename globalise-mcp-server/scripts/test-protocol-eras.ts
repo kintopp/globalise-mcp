@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, StreamableHTTPClientTransport, type ClientOptions } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { check, finish } from './test-utils.js';
+import { check, finish, waitForHealth } from './test-utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverEntry = path.join(__dirname, '..', 'dist', 'index.js');
@@ -41,34 +41,6 @@ const EXPECTED_TOOLS = [
 const MODERN_REVISION = '2026-07-28';
 const MODERN: ClientOptions = { versionNegotiation: { mode: { pin: MODERN_REVISION } } };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-interface Health { status?: string; version?: string; commit?: string }
-
-/** Poll /health until it answers 200; resolves with its body. */
-async function waitForHealth(child: ChildProcess, timeoutMs: number): Promise<Health> {
-  // A stale server on the port would answer /health while our child dies with EADDRINUSE.
-  let exited = false;
-  child.on('exit', () => {
-    exited = true;
-  });
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (exited) throw new Error('HTTP server exited before /health was ready (port in use?)');
-    try {
-      const res = await fetch(`http://localhost:${PORT}/health`);
-      if (res.status === 200) {
-        const body = (await res.json()) as Health;
-        await sleep(100);
-        if (exited) throw new Error('HTTP server exited before /health was ready (port in use?)');
-        return body;
-      }
-    } catch {
-      // not up yet
-    }
-    await sleep(50);
-  }
-  throw new Error(`/health did not become ready within ${timeoutMs}ms`);
-}
 
 async function exercise(client: Client, label: string, expectedEra: 'legacy' | 'modern'): Promise<void> {
   console.log(label);
@@ -128,7 +100,7 @@ async function main() {
       stderr += String(d);
     });
     const exited = new Promise<number | null>((resolve) => proc.on('exit', (code) => resolve(code)));
-    const health = await waitForHealth(proc, 10_000);
+    const health = await waitForHealth(proc, PORT, 10_000);
 
     console.log('C0. /health');
     check(health.status === 'ok', 'health endpoint responds ok');
