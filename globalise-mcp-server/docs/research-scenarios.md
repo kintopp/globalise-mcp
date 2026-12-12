@@ -148,9 +148,9 @@ Result: [Word document](https://raw.githubusercontent.com/kintopp/globalise-mcp/
 
 **Why it matters:** The two kanneki- goods live in different accounting worlds. Silk *kannekije* comes by the bale in man and toman at Persian offices (`1084_0219`). Cloth *kannekijns* comes by the piece in corge and rupees at Surat. Context would separate them even without the glossary, and it also tests the glossary: the cloth defined as "fine, white" also appears as "grove" and "swarte" (`1109_0452`, `9054_0196`). At Surat in 1779, silk patola of 9 asta costs 335 rupees the corge and cotton of 6 asta 21 13/48 (`3549_0448`–`0449`), roughly tenfold per unit length. On one copy the HTR gives 35 for the silk, dropping a digit, while another copy reads 335 (`3549_0187`), so a second copy can catch what a single page hides.
 
-### 9. How Much Is 77 Bharen?
+### 9. How Much Is 177 Bharen?
 
-*A VOC letter records "77 bharen peper" reaching Batavia from Sumatra's west coast. How much pepper is that? Start from the page, then compare the recorded value of the unit for that place and good. Do they agree? If not, what would you trust, and how far can you go towards a modern weight? /globalise-voc-research*
+*A VOC letter records "177 bharen peper" reaching Batavia from Sumatra's west coast. How much pepper is that? Start from the page, then compare the recorded value of the unit for that place and good. Do they agree? If not, what would you trust, and how far can you go towards a modern weight? /globalise-voc-research*
 
 [Demo](https://claude.ai/share/b2c374af-6a10-42b9-a4d6-aae44d8726c8). Source: VOC letter, Nationaal Archief 1.04.02, [inv. 1297, scan 0635](https://transcriptions.globalise.huygens.knaw.nl/detail/urn:globalise:NL-HaNA_1.04.02_1297_0635).
 
@@ -159,7 +159,7 @@ Result: [Word document](https://raw.githubusercontent.com/kintopp/globalise-mcp/
 - `globalise_search_transcriptions` finds pages that state their own unit: `(bhaaren OR bharen OR baharen OR "bhaar") AND (peper OR peeper) AND padang AND (ponden OR lb)`.
 - Pages stating a total in both units give a cheap check on HTR digits, since the ratio should come out even.
 
-**Why it matters:** The glossary gives 375 pounds for "peper, Padang", from a memorial of 1764–71. The letter itself says "77 bharen peper van 412½ lb p:r bhaar" (`1297_0635`), and a 1721 page repeats 412½ (`1961_0899`), a difference of about 9%. A 1773 letter gives 390 for the west coast (`3583_0193`). Bantam pages work out at exactly 375 from 1766 to 1786 (`7725_0181`, `7883_0664`), though the glossary has no Bantam entry. So a ratio holds only for its place, its commodity and its date. 
+**Why it matters:** The glossary gives 375 pounds for "peper, Padang", from a memorial of 1764–71. The letter itself says "177 bharen peper van 412½ lb p:r bhaar" (`1297_0635`, read from the scan; the HTR drops the leading 1 and gives "77"), and a 1721 page repeats 412½ (`1961_0899`), a difference of about 9%. A 1773 letter gives 390 for the west coast (`3583_0193`). Bantam pages work out at exactly 375 from 1766 to 1786 (`7725_0181`, `7883_0664`), though the glossary has no Bantam entry. So a ratio holds only for its place, its commodity and its date. 
 
 ## People in Company Paper
 
