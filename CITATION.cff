@@ -16,8 +16,8 @@ authors:
 repository-code: "https://github.com/kintopp/globalise-mcp"
 url: "https://globalise-mcp-production.up.railway.app/mcp"
 license: MIT
-version: "0.13.0"
-date-released: "2026-10-30"
+version: "0.14.0"
+date-released: "2026-12-12"
 keywords:
   - digital humanities
   - colonial archives

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "globalise-voc-research",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Search and read machine transcriptions of about 4.8 million pages of Dutch East India Company (VOC) records, 17th–18th century, with page images, a document viewer and a research guidance skill.",
   "author": {
     "name": "RISE (University of Basel)",
