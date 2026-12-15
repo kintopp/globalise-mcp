@@ -16,6 +16,7 @@ import express, { ErrorRequestHandler, NextFunction, Request, RequestHandler, Re
 import cors from 'cors';
 import { createOriginGuard } from '../utils/origin.js';
 import { LANDING_PAGE_HTML } from './landing-page.js';
+import { clientFields, ENVELOPE_REVISION } from '../utils/client-fields.js';
 
 // express.json only reads JSON bodies; the MCP adapter reads the rest.
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
@@ -45,6 +46,22 @@ const handleBodyRejection: ErrorRequestHandler = (err, _req, res, next) => {
 };
 
 const LANDING_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
+
+/**
+ * Stateless 2025 clients name themselves only in `initialize`, a request of its
+ * own whose server closes holding that identity; the tool calls that follow
+ * carry none. 2026-07-28 clients are named on each tool-call line (runTool).
+ */
+function logInitialize(mcp: McpServer): McpServer {
+  const { server } = mcp;
+  server.onclose = () => {
+    const protocol = server.getNegotiatedProtocolVersion();
+    const info = server.getClientVersion();
+    if (!info || !protocol || protocol >= ENVELOPE_REVISION) return;
+    console.error(JSON.stringify({ event: 'initialize', ...clientFields(info, protocol, server.getClientCapabilities()) }));
+  };
+  return mcp;
+}
 
 const RATE_WINDOW_MS = 60_000;
 /** Distinct IPs tracked at once; past this the table is cleared rather than grown. */
@@ -134,7 +151,7 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
   const originGuard = createOriginGuard();
 
   // Default legacy: 'stateless' keeps 2025-era clients working — don't set 'reject'.
-  const mcpHandler = createMcpHandler(createServer, {
+  const mcpHandler = createMcpHandler(() => logInitialize(createServer()), {
     onerror: (error) => console.error('[MCP] Error handling request:', error),
   });
   const handleMcp = toNodeHandler(mcpHandler, {

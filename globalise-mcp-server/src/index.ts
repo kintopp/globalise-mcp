@@ -97,6 +97,7 @@ import {
 import { drainQueue } from './utils/viewer-session.js';
 import { toolInput } from './utils/null-args.js';
 import { shortText } from './utils/input-limits.js';
+import { envelopeClientFields } from './utils/client-fields.js';
 
 // Get __dirname equivalent for ES modules
 const __filename = fileURLToPath(import.meta.url);
@@ -332,13 +333,16 @@ function outputSchemaField<T>(outputSchema: T): { outputSchema: T } | Record<str
  * Shared by registerJsonTool and the app-tool handler — their success paths
  * differ (content shape) but their error path is identical (finding 20).
  *
- * Also emits one JSON line per call on stderr — `{tool, ms, ok, error?}`.
- * Arguments are deliberately not logged: they carry users' query text.
+ * Also emits one JSON line per call on stderr — `{tool, ms, ok, error?}`, plus
+ * the client fields of a 2026-07-28 request's envelope (`ctx`, the handler's
+ * second argument). Arguments are deliberately not logged: they carry users'
+ * query text.
  * `log: false` opts a tool out (only globalise_poll_viewer_commands: the
  * viewer iframe polls it every 1-4 s, which would drown the log).
  */
 async function runTool(
   name: string,
+  ctx: unknown,
   fn: () => Promise<CallToolResult>,
   opts: { log?: boolean } = {},
 ): Promise<CallToolResult> {
@@ -358,6 +362,7 @@ async function runTool(
       tool: name,
       ms,
       ok,
+      ...envelopeClientFields(ctx),
       ...(thrown !== undefined && { error: thrown }),
     }));
   }
@@ -429,8 +434,8 @@ function registerJsonTool<Schema extends z.ZodType>(
       ...outputSchemaField(outputSchema),
       annotations,
     },
-    async (args): Promise<CallToolResult> =>
-      runTool(name, async () => {
+    async (args, ctx): Promise<CallToolResult> =>
+      runTool(name, ctx, async () => {
         const result = await handler(args as z.output<Schema>) as Record<string, unknown>;
         fitResultToBudget(result, trimStrategy, effectiveResultBudgetBytes());
         const links = viewerLinks?.(result) ?? [];
@@ -690,8 +695,8 @@ export function createServer(): McpServer {
       ...outputSchemaField(inspectPageImageOutputSchema),
       annotations: EXTERNAL_READ_ONLY,
     },
-    async (args): Promise<CallToolResult> =>
-      runTool('globalise_inspect_page_image', async () => {
+    async (args, ctx): Promise<CallToolResult> =>
+      runTool('globalise_inspect_page_image', ctx, async () => {
         const input = args as z.output<typeof inspectPageImageInputSchema>;
         const result = await inspectPageImage(input);
         if (!result.ok) {
@@ -758,8 +763,8 @@ export function createServer(): McpServer {
       ...outputSchemaField(navigateViewerOutputSchema),
       annotations: VIEWER_SESSION,
     },
-    async (args): Promise<CallToolResult> =>
-      runTool('globalise_navigate_viewer', async () => {
+    async (args, ctx): Promise<CallToolResult> =>
+      runTool('globalise_navigate_viewer', ctx, async () => {
         const input = args as z.output<typeof navigateViewerInputSchema>;
         const result = await navigateViewer(input);
         return {
@@ -788,8 +793,8 @@ export function createServer(): McpServer {
       annotations: VIEWER_SESSION,
       _meta: { ui: { visibility: ['app'] } },
     },
-    async (args): Promise<CallToolResult> =>
-      runTool('globalise_poll_viewer_commands', async () => {
+    async (args, ctx): Promise<CallToolResult> =>
+      runTool('globalise_poll_viewer_commands', ctx, async () => {
         const { viewUUID } = args as { viewUUID: string };
         const commands = drainQueue(viewUUID);
         return {
@@ -828,8 +833,8 @@ export function createServer(): McpServer {
         },
       },
     },
-    async (args): Promise<CallToolResult> =>
-      runTool(VIEW_DOCUMENT_UI_TOOL_NAME, async () => {
+    async (args, ctx): Promise<CallToolResult> =>
+      runTool(VIEW_DOCUMENT_UI_TOOL_NAME, ctx, async () => {
         const docResult = await viewDocumentUi(args);
 
         // Guard the host's per-result byte ceiling: a single dense page's

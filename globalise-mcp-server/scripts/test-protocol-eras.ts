@@ -10,6 +10,11 @@
  * drain the backstop also exits 0, which is why the backstop and elapsed
  * checks matter, not just the exit code.
  *
+ * Client logging over HTTP: a 2025 client is named once, on an `initialize`
+ * line; a 2026-07-28 tool call names its client on its own log line. Failure
+ * modes: fields missing, capability values (not just names) leaking into the
+ * log, or a modern client also emitting an `initialize` line.
+ *
  * Requires a prior `npm run build` (runs dist/index.js).
  *
  * Run with: npm run test:protocol-eras
@@ -101,6 +106,16 @@ async function main() {
     proc.stderr?.on('data', (d) => {
       stderr += String(d);
     });
+    type LogLine = Record<string, unknown>;
+    const logLines = (from: number, to = stderr.length): LogLine[] =>
+      stderr.slice(from, to).split('\n').flatMap((l) => {
+        try {
+          const v = JSON.parse(l) as unknown;
+          return v && typeof v === 'object' ? [v as LogLine] : [];
+        } catch {
+          return [];
+        }
+      });
     const exited = new Promise<number | null>((resolve) => proc.on('exit', (code) => resolve(code)));
     const health = await waitForHealth(proc, PORT, 10_000);
 
@@ -110,15 +125,70 @@ async function main() {
     check(typeof health.commit === 'string' && health.commit.length > 0, 'health reports a commit');
 
     const url = new URL(`http://localhost:${PORT}/mcp`);
+    const cLog = stderr.length;
     const c = new Client({ name: 'globalise-era-test', version: '1.0.0' });
     clients.push(c);
     await c.connect(new StreamableHTTPClientTransport(url));
     await exercise(c, 'C. http / default', 'legacy');
+    await sleep(200);
+    const cLines = logLines(cLog);
+    const inits = cLines.filter((l) => l.event === 'initialize');
+    check(
+      inits.length === 1 && inits[0].client === 'globalise-era-test' && inits[0].client_version === '1.0.0' && String(inits[0].protocol).startsWith('2025-'),
+      `C: a legacy initialize logs one line naming its client (got: ${JSON.stringify(inits)})`,
+    );
 
+    const dLog = stderr.length;
     const d = new Client({ name: 'globalise-era-test', version: '1.0.0' }, MODERN);
     clients.push(d);
     await d.connect(new StreamableHTTPClientTransport(url));
     await exercise(d, 'D. http / pin 2026-07-28', 'modern');
+    await sleep(200);
+    const dLines = logLines(dLog);
+    const dCall = dLines.find((l) => l.tool === 'globalise_lookup_commodity');
+    check(
+      dCall?.ok === true && dCall.client === 'globalise-era-test' && dCall.client_version === '1.0.0' && dCall.protocol === MODERN_REVISION,
+      `D: a modern tool-call log line names the envelope's client, version and protocol (got: ${JSON.stringify(dCall)})`,
+    );
+    check(!dLines.some((l) => l.event === 'initialize'), 'D: modern requests log no initialize line');
+
+    console.log('D0. tool-call log carries capability names, not values');
+    const MARKER = 'capability-value-marker-7f3a';
+    const markerLog = stderr.length;
+    const markerCall = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': MODERN_REVISION,
+        'mcp-method': 'tools/call',
+        'mcp-name': 'globalise_lookup_measure',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'globalise_lookup_measure',
+          arguments: { query: 'pond' },
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': MODERN_REVISION,
+            'io.modelcontextprotocol/clientInfo': { name: 'globalise-era-test', version: '1.0.0' },
+            'io.modelcontextprotocol/clientCapabilities': { extensions: { 'io.modelcontextprotocol/ui': { [MARKER]: MARKER } } },
+          },
+        },
+      }),
+    });
+    check(markerCall.status === 200, `raw modern tools/call succeeds (got: ${markerCall.status})`);
+    await markerCall.text();
+    await sleep(200);
+    const markerLine = logLines(markerLog).find((l) => l.tool === 'globalise_lookup_measure');
+    check(
+      JSON.stringify(markerLine?.capabilities) === JSON.stringify(['extensions']) &&
+        JSON.stringify(markerLine?.extensions) === JSON.stringify(['io.modelcontextprotocol/ui']),
+      `it logs capability and extension names (got: ${JSON.stringify(markerLine)})`,
+    );
+    check(!stderr.slice(markerLog).includes(MARKER), 'capability values never reach the log');
 
     // 2 MiB sits between the 1 MiB limit and the adapter's 4 MiB default, so a
     // non-JSON body this size is only refused if the limit reaches the adapter.
