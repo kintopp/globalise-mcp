@@ -9,6 +9,7 @@
  *     X-Forwarded-For client)
  *   - GET /mcp from an MCP client (event-stream or wildcard Accept) gets HTML, not 405
  *   - a browser gets the raw 405 or "Cannot GET /"
+ *   - the landing page loses its CSP
  *
  * Requires a prior `npm run build` (runs dist/index.js).
  *
@@ -77,6 +78,7 @@ async function main() {
         `browser GET ${p} gets the HTML page (got: ${r.status} ${r.headers.get('content-type')})`,
       );
       check((r.headers.get('vary') ?? '').toLowerCase().includes('accept'), `GET ${p} varies on Accept`);
+      check(/default-src 'none'/.test(r.headers.get('content-security-policy') ?? ''), `GET ${p} landing page carries a CSP`);
     }
     for (const accept of ['text/event-stream', '*/*', 'application/json']) {
       const r = await fetch(`${base}/mcp`, { headers: { accept } });

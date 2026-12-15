@@ -44,6 +44,8 @@ const handleBodyRejection: ErrorRequestHandler = (err, _req, res, next) => {
   });
 };
 
+const LANDING_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
+
 const RATE_WINDOW_MS = 60_000;
 /** Distinct IPs tracked at once; past this the table is cleared rather than grown. */
 const MAX_TRACKED_IPS = 10_000;
@@ -235,7 +237,7 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
       next();
       return;
     }
-    res.type('html').send(LANDING_PAGE_HTML);
+    res.set('Content-Security-Policy', LANDING_PAGE_CSP).type('html').send(LANDING_PAGE_HTML);
   };
 
   app.get('/', landingPage);
