@@ -9,7 +9,9 @@
  *     X-Forwarded-For client)
  *   - GET /mcp from an MCP client (event-stream or wildcard Accept) gets HTML, not 405
  *   - a browser gets the raw 405 or "Cannot GET /"
- *   - the landing page loses its CSP
+ *   - the landing page loses its CSP, or a route loses nosniff/HSTS, or HSTS
+ *     gains includeSubDomains (other apps share Railway's up.railway.app)
+ *   - responses advertise Express via X-Powered-By
  *
  * Requires a prior `npm run build` (runs dist/index.js).
  *
@@ -86,6 +88,17 @@ async function main() {
     }
     const root = await fetch(`${base}/`, { headers: { accept: 'application/json' } });
     check(root.status === 404, `non-browser GET / is unchanged (got: ${root.status})`);
+
+    console.log('3. security headers');
+    for (const p of ['/mcp', '/health']) {
+      const r = await fetch(`${base}${p}`, { headers: { accept: 'application/json' } });
+      check(r.headers.get('x-content-type-options') === 'nosniff', `GET ${p} sends nosniff`);
+      check(
+        r.headers.get('strict-transport-security') === 'max-age=31536000',
+        `GET ${p} sends HSTS without includeSubDomains (got: ${r.headers.get('strict-transport-security')})`,
+      );
+      check(r.headers.get('x-powered-by') === null, `GET ${p} doesn't advertise Express`);
+    }
   } finally {
     proc.kill('SIGTERM');
   }

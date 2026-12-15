@@ -135,6 +135,13 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
   // Behind Railway's proxy: required so req.ip (the rate limiter's key) is the
   // client from X-Forwarded-For, not the proxy
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    // No includeSubDomains: other people's apps share Railway's up.railway.app.
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    next();
+  });
 
   // Middleware
   // cors() only emits `Access-Control-Allow-Origin: *` when origin is the STRING
