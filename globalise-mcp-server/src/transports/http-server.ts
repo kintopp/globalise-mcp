@@ -279,7 +279,8 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
     console.error('[HTTP] GLOBALISE MCP Server started');
     console.error(`[HTTP] Version: ${version} (commit ${commit})`);
     console.error(`[HTTP] Listening on: http://localhost:${port}`);
-    console.error(`[HTTP] Bound to: ${bindHost ?? 'all interfaces'}`);
+    const address = server.address();
+    console.error(`[HTTP] Bound to: ${typeof address === 'object' && address ? address.address : bindHost}`);
     console.error('[HTTP] Endpoints:');
     console.error(`[HTTP]   POST http://localhost:${port}/mcp     (Streamable HTTP, stateless)`);
     console.error(`[HTTP]   GET  http://localhost:${port}/health`);

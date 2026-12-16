@@ -68,7 +68,7 @@ async function hostAndOriginChecks() {
   console.log('4. Host check and bind, local run');
   const localPort = PORT + 1;
   const local = spawn(process.execPath, [serverEntry], {
-    env: { ...process.env, TRANSPORT: 'http', PORT: String(localPort), RAILWAY_PUBLIC_DOMAIN: '', MCP_BIND_HOST: '' },
+    env: { ...process.env, TRANSPORT: 'http', PORT: String(localPort), RAILWAY_PUBLIC_DOMAIN: '', MCP_BIND_HOST: '', MCP_ALLOWED_HOSTS: '', MCP_ALLOWED_ORIGINS: '' },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let localErr = '';
@@ -86,14 +86,14 @@ async function hostAndOriginChecks() {
   console.log('5. hosted run with MCP_ALLOWED_ORIGINS=*');
   const hostedPort = PORT + 2;
   const hosted = spawn(process.execPath, [serverEntry], {
-    env: { ...process.env, TRANSPORT: 'http', PORT: String(hostedPort), RAILWAY_PUBLIC_DOMAIN: 'globalise.example.test', MCP_ALLOWED_ORIGINS: '*', MCP_BIND_HOST: '' },
+    env: { ...process.env, TRANSPORT: 'http', PORT: String(hostedPort), RAILWAY_PUBLIC_DOMAIN: 'globalise.example.test', MCP_ALLOWED_ORIGINS: '*', MCP_BIND_HOST: '', MCP_ALLOWED_HOSTS: '' },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let hostedErr = '';
   hosted.stderr?.on('data', (c) => { hostedErr += c; });
   try {
     await waitForHealth(hosted, hostedPort, 10_000);
-    check(hostedErr.includes('[HTTP] Bound to: all interfaces'), 'a hosted run binds all interfaces');
+    check(/\[HTTP\] Bound to: (::|0\.0\.0\.0)\n/.test(hostedErr), 'a hosted run binds all interfaces');
     check(hostedErr.includes('[ORIGIN] Validation DISABLED'), 'the disabled Origin check is logged');
     check((await statusWithHost(hostedPort, '/mcp', 'globalise.example.test')) === 200, 'the Railway domain is an allowed Host');
     check((await statusWithHost(hostedPort, '/mcp', 'evil.example.com')) === 403, 'a foreign Host is still 403');
