@@ -21,7 +21,7 @@
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import type { CallToolResult } from '@modelcontextprotocol/server';
+import type { CallToolResult, CacheHint, McpServerOptions } from '@modelcontextprotocol/server';
 import {
   registerAppResource,
   registerAppTool,
@@ -471,6 +471,18 @@ const VIEW_DOCUMENT_UI_TOOL_NAME = 'globalise_view_document_ui';
  */
 let documentViewerHtml: string | undefined;
 
+/** Served while dist/apps/index.html is missing; never cache-hinted. */
+const DOCUMENT_VIEWER_FALLBACK_HTML = `<!DOCTYPE html>
+<html>
+<head><title>GLOBALISE Document Viewer</title></head>
+<body style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">
+  <div style="text-align:center;color:#666;">
+    <h1>Document Viewer Not Built</h1>
+    <p>Run <code>npm run build:ui</code> to build the viewer.</p>
+  </div>
+</body>
+</html>`;
+
 function loadDocumentViewerHtml(): string {
   if (documentViewerHtml !== undefined) {
     return documentViewerHtml;
@@ -483,18 +495,24 @@ function loadDocumentViewerHtml(): string {
     return documentViewerHtml;
   } catch {
     // Fallback error message if UI hasn't been built
-    return `<!DOCTYPE html>
-<html>
-<head><title>GLOBALISE Document Viewer</title></head>
-<body style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">
-  <div style="text-align:center;color:#666;">
-    <h1>Document Viewer Not Built</h1>
-    <p>Run <code>npm run build:ui</code> to build the viewer.</p>
-  </div>
-</body>
-</html>`;
+    return DOCUMENT_VIEWER_FALLBACK_HTML;
   }
 }
+
+/**
+ * Cache hints (SEP-2549), read only by the 2026-07-28 codec; 2025-era responses
+ * are unchanged. These results change only with a deploy. No longer than an
+ * hour: the input schemas are strict, so a client holding a pre-deploy
+ * tools/list gets hard errors until the hint expires. Every tool registers
+ * unconditionally (no model- or DB-gated tool), so there is no degraded boot to
+ * withhold the hints on. resources/read is hinted per resource, below.
+ */
+const DEPLOY_STABLE_CACHE_HINT: CacheHint = { ttlMs: 60 * 60 * 1000, cacheScope: 'public' };
+const CACHE_HINTS: McpServerOptions['cacheHints'] = {
+  'tools/list': DEPLOY_STABLE_CACHE_HINT,
+  'server/discover': DEPLOY_STABLE_CACHE_HINT,
+  'resources/list': DEPLOY_STABLE_CACHE_HINT,
+};
 
 /**
  * Create a fully configured MCP server instance.
@@ -510,6 +528,10 @@ export function createServer(): McpServer {
       version: SERVER_VERSION,
     },
     {
+      // listChanged must be an explicit false: the SDK fills an absent value
+      // with true, and this stateless server never sends list_changed.
+      capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
+      cacheHints: CACHE_HINTS,
       instructions: SERVER_INSTRUCTIONS,
     },
   );
@@ -518,7 +540,7 @@ export function createServer(): McpServer {
   // MCP Apps UI resource (document viewer HTML with CSP metadata)
   // ==========================================================================
 
-  registerAppResource(
+  const viewerResource = registerAppResource(
     server,
     'GLOBALISE Document Viewer',
     DOCUMENT_VIEWER_RESOURCE_URI,
@@ -558,6 +580,10 @@ export function createServer(): McpServer {
       ],
     }),
   );
+  // Never let clients cache the "Document Viewer Not Built" fallback.
+  if (loadDocumentViewerHtml() !== DOCUMENT_VIEWER_FALLBACK_HTML) {
+    viewerResource.cacheHint = DEPLOY_STABLE_CACHE_HINT;
+  }
 
   // ==========================================================================
   // Data tools

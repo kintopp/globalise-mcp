@@ -4,7 +4,11 @@
  * the negotiated era, tool listing, an offline tool call and the MCP Apps
  * resource read; the HTTP child also answers /health, returns the 2026-07-28
  * error bodies (-32022 unsupported version, -32020 header/body mismatch),
- * server/discover and tools/list cache hints, and is then SIGTERMed
+ * server/discover and listChanged: false, and the cache hints. Cache hints
+ * fail if: a list or discover result is uncached or hinted longer than an hour
+ * (strict schemas make a stale list a hard error), the viewer read is not
+ * hinted, a tools/call result or a 2025-11-25 response carries cache fields, or
+ * the cached tools/list changes order between requests. It is then SIGTERMed
  * while a modern subscriptions/listen stream is open, to prove the shutdown
  * drains (exit 0, no forced-exit backstop) and closes the stream. On a hung
  * drain the backstop also exits 0, which is why the backstop and elapsed
@@ -232,10 +236,26 @@ async function main() {
     // The SDK produces these; the checks guard the wire contract across SDK upgrades.
     type ModernReply = {
       error?: { code?: number; data?: { supported?: string[] } };
-      result?: { supportedVersions?: string[]; capabilities?: { tools?: unknown }; instructions?: string; resultType?: string; ttlMs?: number; cacheScope?: string };
+      result?: {
+        supportedVersions?: string[];
+        capabilities?: { tools?: { listChanged?: boolean }; resources?: { listChanged?: boolean } };
+        instructions?: string;
+        resultType?: string;
+        ttlMs?: number;
+        cacheScope?: string;
+        tools?: Array<{ name: string }>;
+        contents?: Array<{ text?: string }>;
+        isError?: boolean;
+      };
     };
     console.log('D1b. 2026-07-28 error bodies, server/discover and cache hints');
-    const modernPost = async (method: string, headerMethod: string, version = MODERN_REVISION) => {
+    const modernPost = async (
+      method: string,
+      headerMethod: string,
+      version = MODERN_REVISION,
+      params: Record<string, unknown> = {},
+      mcpName?: string,
+    ) => {
       const r = await fetch(url, {
         method: 'POST',
         headers: {
@@ -243,12 +263,14 @@ async function main() {
           accept: 'application/json, text/event-stream',
           'mcp-protocol-version': version,
           'mcp-method': headerMethod,
+          ...(mcpName && { 'mcp-name': mcpName }),
         },
         body: JSON.stringify({
           jsonrpc: '2.0',
           id: 1,
           method,
           params: {
+            ...params,
             _meta: {
               'io.modelcontextprotocol/protocolVersion': version,
               'io.modelcontextprotocol/clientInfo': { name: 'globalise-era-test', version: '1.0.0' },
@@ -275,10 +297,66 @@ async function main() {
       discover.status === 200 && disc?.supportedVersions?.includes(MODERN_REVISION) && disc.capabilities?.tools !== undefined && typeof disc.instructions === 'string' && disc.instructions.length > 0,
       `server/discover returns versions, tool capability and instructions (got: ${discover.status})`,
     );
-    const listed = (await modernPost('tools/list', 'tools/list')).body?.result;
     check(
-      listed?.resultType === 'complete' && typeof listed.ttlMs === 'number' && ['private', 'public'].includes(listed.cacheScope ?? ''),
-      `tools/list carries cache hints (got: resultType=${listed?.resultType} ttlMs=${listed?.ttlMs} cacheScope=${listed?.cacheScope})`,
+      disc?.capabilities?.tools?.listChanged === false && disc.capabilities.resources?.listChanged === false,
+      `server/discover advertises listChanged: false for tools and resources (got: ${JSON.stringify(disc?.capabilities)})`,
+    );
+    const listed = (await modernPost('tools/list', 'tools/list')).body?.result;
+    check(listed?.resultType === 'complete', `tools/list is a complete result (got: ${listed?.resultType})`);
+
+    // Deploy-stable results: cached publicly, for at most an hour.
+    const HOUR_MS = 60 * 60 * 1000;
+    const deployStable = (r: ModernReply['result']) =>
+      typeof r?.ttlMs === 'number' && r.ttlMs > 0 && r.ttlMs <= HOUR_MS && r.cacheScope === 'public';
+    const hintOf = (r: ModernReply['result']) => `ttlMs=${r?.ttlMs} cacheScope=${r?.cacheScope}`;
+    const resList = (await modernPost('resources/list', 'resources/list')).body?.result;
+    const viewerUri = 'ui://globalise/document-viewer.html';
+    const resRead = (await modernPost('resources/read', 'resources/read', MODERN_REVISION, { uri: viewerUri }, viewerUri)).body?.result;
+    check((resRead?.contents?.[0]?.text?.length ?? 0) > 400_000, 'modern resources/read serves the built viewer');
+    for (const [label, r] of [['server/discover', disc], ['tools/list', listed], ['resources/list', resList], ['viewer resources/read', resRead]] as const) {
+      check(deployStable(r), `${label} carries a public cache hint of at most an hour (got: ${hintOf(r)})`);
+    }
+    const toolCall = (await modernPost('tools/call', 'tools/call', MODERN_REVISION, { name: 'globalise_lookup_measure', arguments: { query: 'pond' } }, 'globalise_lookup_measure')).body?.result;
+    check(
+      toolCall !== undefined && !toolCall.isError && !('ttlMs' in toolCall) && !('cacheScope' in toolCall),
+      `modern tools/call result carries no cache fields (got: ${toolCall && hintOf(toolCall)})`,
+    );
+
+    // A cached list is only useful if every server instance returns the same one.
+    const orders = await Promise.all(
+      Array.from({ length: 5 }, async () => ((await modernPost('tools/list', 'tools/list')).body?.result?.tools ?? []).map((t) => t.name).join(',')),
+    );
+    check(
+      orders.every((o) => o === orders[0] && o.split(',').length === EXPECTED_TOOLS.length),
+      'tools/list returns the same order on every request',
+    );
+
+    // 2025-11-25 responses must not change: no cache fields on any result.
+    const legacyPost = async (method: string, params: Record<string, unknown>) => {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      const text = await r.text();
+      // The legacy path answers SSE-framed; take the data line if there is one.
+      const data = text.split('\n').find((l) => l.startsWith('data:'));
+      return JSON.parse(data ? data.slice(5) : text) as ModernReply;
+    };
+    const legacyInit = await legacyPost('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'globalise-era-test', version: '1.0.0' } });
+    const legacyResults = {
+      initialize: legacyInit.result,
+      'tools/list': (await legacyPost('tools/list', {})).result,
+      'resources/list': (await legacyPost('resources/list', {})).result,
+      'resources/read': (await legacyPost('resources/read', { uri: viewerUri })).result,
+      'tools/call': (await legacyPost('tools/call', { name: 'globalise_lookup_measure', arguments: { query: 'pond' } })).result,
+    };
+    for (const [label, r] of Object.entries(legacyResults)) {
+      check(r !== undefined && !('ttlMs' in r) && !('cacheScope' in r), `2025-11-25 ${label} carries no cache fields (got: ${r && hintOf(r)})`);
+    }
+    check(
+      (legacyResults['tools/list']?.tools?.length ?? 0) === EXPECTED_TOOLS.length,
+      `2025-11-25 tools/list returns the tools (got: ${legacyResults['tools/list']?.tools?.length})`,
     );
 
     // A listen stream the client abandons must be torn down, or it stays
