@@ -6,7 +6,8 @@
  * registration/schemas only). Every result is validated against the tool's
  * own OUTPUT zod schema, so this suite is also the upstream-contract-drift
  * detector: if the Broccoli API (or the service.archief.nl IIIF image stack)
- * changes shape, a `.parse()` here fails.
+ * changes shape, a `.parse()` here fails. It also checks the Retroboeken links
+ * that globalise_find_archival_documents builds against the site's page lists.
  *
  * Plain Node script (no framework). Imports the tools directly from src via
  * tsx — no build needed, but it requires NETWORK and a healthy upstream, so it
@@ -34,6 +35,10 @@ import {
   inspectPageImageInputSchema,
   inspectPageImageOutputSchema,
 } from '../src/tools/page-image.js';
+import {
+  findArchivalDocuments,
+  findArchivalDocumentsInputSchema,
+} from '../src/tools/archival-index.js';
 import { check, checkEvery, finish } from './test-utils.js';
 
 // Stable, known-good document used throughout the repo's docs; ..._0107 exists.
@@ -128,6 +133,32 @@ async function main() {
       `crop honors the requested size (cropPixelWidth=${meta.cropPixelWidth})`,
     );
   }
+
+  console.log('8. RGP Retroboeken links land on the record’s printed page');
+  // The site answers 200 for any #source=…&page=… link, so compare against its
+  // own page list: the entry at `page_index` must carry the record's printed page.
+  const gm = [0, 500].map((from) =>
+    findArchivalDocuments(findArchivalDocumentsInputSchema.parse({ source: 'gm', size: 500, from, includeAggregations: false })));
+  const linked = (await Promise.all(gm)).flatMap((r) => r.results).flatMap((r) => {
+    const m = r.type === 'gm' && r.rgpPage !== null
+      ? /#source=([^&]+)&page=(\d+)&/.exec(r.publishedEdition?.retroboekenUrl ?? '')
+      : null;
+    return m && r.type === 'gm' ? [{ rgpPage: r.rgpPage!, source: m[1], page: Number(m[2]) }] : [];
+  });
+  const pageLists = new Map<string, Map<number, string>>();
+  for (const source of new Set(linked.map((l) => l.source))) {
+    const res = await fetch(`https://resources.huygens.knaw.nl/retroboeken/generalemissiven/pages.json?source=${source}`);
+    const body = await res.json() as { page_index: number; number: string | number }[] | { pages: { page_index: number; number: string | number }[] };
+    const entries = Array.isArray(body) ? body : body.pages;
+    pageLists.set(source, new Map(entries.map((e) => [Number(e.page_index), String(e.number)])));
+  }
+  const firstPageLabel = (rgpPage: string) => (/^\d+-\d+$/.test(rgpPage.trim()) ? rgpPage.trim() : String(parseInt(rgpPage, 10)));
+  const misses = linked.filter((l) => pageLists.get(l.source)?.get(l.page) !== firstPageLabel(l.rgpPage));
+  check(linked.length === 557, `all 557 paged RGP records have a Retroboeken link (got ${linked.length})`);
+  check(
+    misses.length === 0,
+    `every link's page_index carries the printed start page${misses.length ? ` (misses: ${misses.slice(0, 5).map((l) => `${l.source}/${l.page}≠${l.rgpPage}`).join(', ')})` : ''}`,
+  );
 
   finish('Live API');
 }

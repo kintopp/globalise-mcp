@@ -72,9 +72,10 @@ const REFERENCE_DB_PATH = expandPathVars(process.env.REFERENCE_DB_PATH || DEFAUL
  * 2 = the same sources with the GM rows the source marks deleted excluded
  * (see DELETED_ENTRY_RE). 3 = OBP rows of lettered volumes (9014A, 2352B, …)
  * reassigned or given volume_candidates, and likewise GM rows (see
- * resolveObpVolumes, resolveGmVolumes).
+ * resolveObpVolumes, resolveGmVolumes). 4 = GM source values corrected at build
+ * time (see GM_CORRECTIONS in build-archival-db.ts).
  */
-export const ARCHIVAL_DATA_VERSION = 3;
+export const ARCHIVAL_DATA_VERSION = 4;
 
 /**
  * Data version stamped into reference.sqlite (PRAGMA user_version). Independent

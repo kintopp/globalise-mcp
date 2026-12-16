@@ -8,7 +8,10 @@
  *   4. combined OBP→GM pagination across the source boundary
  *   5. unfiltered aggregations are cached per connection and stable (R14)
  *   6. RGP published-edition links — Retroboeken offset, GitHub per-page/full-volume
- *      URLs, multi-page and volume-only rows, null for unpublished missives
+ *      URLs, multi-page and volume-only rows, null for unpublished missives. Ways
+ *      links go wrong (issue #431): a source the site lacks (vol 14 is 14_1/14_2),
+ *      an offset that shifts mid-volume (vol 7 after p. 350), a leaf label read as
+ *      a page number ("350-1"), a source value outside the volume (1674).
  *   7. per-connection statement cache rebuilds after a DB reopen
  *   8. GM rows the source marks deleted are excluded from the build
  *   9. GM scan URLs are normalized to a 4-digit scan tail
@@ -265,6 +268,58 @@ async function main() {
   const unpublished = allGm.results.find((r): r is GmResult => r.type === 'gm' && r.rgpVolume === null);
   check(Boolean(unpublished), 'corpus has an unpublished GM row (rgpVolume null) to check');
   check(unpublished?.publishedEdition === null, 'unpublished GM row has publishedEdition === null');
+
+  // Expected targets from the site's pages.json and the page scans (issue #431),
+  // not derived from the mapping in the code. p. 336 applies the issue's vol 7
+  // rule (+11 up to p. 350); the rest are values the issue lists.
+  const retroFor = async (inv: string, rgpPage: string) =>
+    (await gmRowsFor(inv)).find((r) => r.rgpPage === rgpPage)?.publishedEdition ?? null;
+  const siteCases: [inv: string, rgpPage: string, source: string, page: number, label: string][] = [
+    ['1890', '336', '7', 347, 'vol 7 before the inserted leaves'],
+    ['1899', '353', '7', 366, 'vol 7 after the inserted leaves'],
+    ['2006', '754', '7', 767, 'vol 7 last record'],
+    ['2998', '1', '14_1', 14, 'vol 14 first page is in source 14_1'],
+    ['3095', '491', '14_1', 504, 'vol 14 last record in 14_1'],
+    ['3099', '537', '14_2', 10, 'vol 14 p. 537 is in 14_2, not 14_1’s blank leaf'],
+    ['3163', '1063', '14_2', 536, 'vol 14 last record'],
+    ['1291', '894', '3', 907, 'letter of 31 Jan 1674 (source value 1674 corrected to 894)'],
+  ];
+  for (const [inv, rgpPage, source, page, label] of siteCases) {
+    const pe = await retroFor(inv, rgpPage);
+    check(pe?.retroboekenUrl === `${RETRO}#source=${source}&page=${page}&view=imagePane`, `${label}: source=${source}&page=${page}`);
+  }
+  check(
+    (await retroFor('1291', '894'))?.githubPageUrl === `${GH}/txt/GM3/3_894.txt`,
+    'letter of 31 Jan 1674 links GitHub page 3_894.txt',
+  );
+
+  // Leaf 350-1 starts a letter ("XVIIa (Geheim)"): parseInt would send it to p. 350,
+  // the end of the previous letter. The GitHub edition omits the leaf.
+  const leaf = await retroFor('1890', '350-1');
+  check(leaf?.retroboekenUrl === `${RETRO}#source=7&page=362&view=imagePane`, 'vol 7 leaf 350-1 → source=7&page=362');
+  check(leaf?.githubPageUrl === null, 'vol 7 leaf 350-1 has no GitHub page link (not in that edition)');
+  check(leaf?.githubVolumeUrl === `${GH}/full_volumes/GM_7.txt`, 'vol 7 leaf 350-1 keeps the volume link');
+
+  // Invariant over every record with a page. The site's sources are listed in its
+  // book_data.js; the last pages are those of the GitHub edition's per-page files.
+  const SITE_SOURCES = new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14_1', '14_2']);
+  const LAST_TEXT_PAGE: Record<string, number> = {
+    '1': 744, '2': 826, '3': 952, '4': 838, '5': 864, '6': 924, '7': 762,
+    '8': 242, '9': 831, '10': 1090, '11': 873, '12': 617, '13': 633, '14': 1076,
+  };
+  const rest = await call({ source: 'gm', size: 500, from: 500, includeAggregations: false });
+  const paged = [...allGm.results, ...rest.results].filter(
+    (r): r is GmResult => isGm(r) && r.rgpVolume !== null && r.rgpPage !== null,
+  );
+  check(paged.length === 557, `all 557 RGP records with a page are checked (got ${paged.length})`);
+  checkEvery(paged, (r) => {
+    const m = /#source=([^&]+)&page=(\d+)&/.exec(r.publishedEdition?.retroboekenUrl ?? '');
+    return m !== null && SITE_SOURCES.has(m[1]) && Number(m[2]) >= 1;
+  }, 'every paged record links a source the site has, at a positive page');
+  checkEvery(paged, (r) => {
+    const first = parseInt(r.rgpPage!, 10);
+    return first >= 1 && first <= LAST_TEXT_PAGE[r.rgpVolume!];
+  }, 'every paged record starts within its volume’s text');
 
   console.log('7. per-connection statement cache rebuilds after DB reopen (findings 6/15)');
   // A query primes the per-connection prepared-statement cache. After

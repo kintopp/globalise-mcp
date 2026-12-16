@@ -68,9 +68,9 @@ const obpDocumentSchema = z.object({
 // RGP (~41% are not). Built by buildPublishedEdition() from rgp_volume/rgp_page.
 const publishedEditionSchema = z.object({
   retroboekenUrl: z.string().nullable()
-    .describe('Retroboeken interactive viewer (page-scan pane) at the missive’s start page; null if rgp_page is missing. Page-precise via the per-volume front-matter offset.'),
+    .describe('Retroboeken interactive viewer (page-scan pane) at the missive’s start page; null if rgp_page is missing. Page-precise via a per-volume mapping from printed page to the site’s scan index.'),
   githubPageUrl: z.string().nullable()
-    .describe('Raw GitHub plain text of the missive’s first page only (keyed directly by rgp_page, no offset) — NOT the whole letter; longer letters continue onto following pages, so use githubVolumeUrl for the complete text. Null if rgp_page is missing.'),
+    .describe('Raw GitHub plain text of the missive’s first page only (keyed directly by rgp_page, no offset) — NOT the whole letter; longer letters continue onto following pages, so use githubVolumeUrl for the complete text. Null if rgp_page is missing, or if the start page is a leaf the GitHub edition omits.'),
   githubVolumeUrl: z.string()
     .describe('Raw GitHub full-volume plain-text transcription (entire RGP volume). Plain text only — link-only, never fetched/cached (CC BY-NC-SA 4.0).'),
 });
@@ -336,13 +336,37 @@ const RETROBOEKEN_BASE = 'https://resources.huygens.knaw.nl/retroboeken/generale
 const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/globalise-huygens/globalise-generale-missiven-rgp/main';
 
 /**
- * Per-volume front-matter offset for Retroboeken: website_page = rgp_page + offset.
- * All 14 verified live 2026-01-01 (offline RETROBOEKEN_MAPPING.md). GitHub per-page
- * files need no offset — they are keyed directly by rgp_page.
+ * Retroboeken page ranges per RGP volume: from printed page `from` on, the link is
+ * `source=<source>&page=<printed + offset>`. Ground truth is the site's
+ * `pages.json?source=…`, not a single front-matter offset: vol. 7 has two inserted
+ * leaves after p. 350, and vol. 14 is split into sources 14_1 and 14_2 (there is
+ * no source 14). The 537/538 labels at the end of 14_1 are a blank page and the
+ * colophon; the text of p. 537 is in 14_2. Ranges are in ascending `from` order.
+ * GitHub per-page files need no offset: they are keyed directly by rgp_page.
  */
-const RETROBOEKEN_OFFSETS: Record<string, number> = {
-  '1': 23, '2': 13, '3': 13, '4': 15, '5': 15, '6': 15, '7': 11,
-  '8': 11, '9': 13, '10': 11, '11': 11, '12': 11, '13': 11, '14': 13,
+const RETROBOEKEN_RANGES: Record<string, { from: number; source: string; offset: number }[]> = {
+  '1': [{ from: 1, source: '1', offset: 23 }],
+  '2': [{ from: 1, source: '2', offset: 13 }],
+  '3': [{ from: 1, source: '3', offset: 13 }],
+  '4': [{ from: 1, source: '4', offset: 15 }],
+  '5': [{ from: 1, source: '5', offset: 15 }],
+  '6': [{ from: 1, source: '6', offset: 15 }],
+  '7': [{ from: 1, source: '7', offset: 11 }, { from: 351, source: '7', offset: 13 }],
+  '8': [{ from: 1, source: '8', offset: 11 }],
+  '9': [{ from: 1, source: '9', offset: 13 }],
+  '10': [{ from: 1, source: '10', offset: 11 }],
+  '11': [{ from: 1, source: '11', offset: 11 }],
+  '12': [{ from: 1, source: '12', offset: 11 }],
+  '13': [{ from: 1, source: '13', offset: 11 }],
+  '14': [{ from: 1, source: '14_1', offset: 13 }, { from: 537, source: '14_2', offset: -527 }],
+};
+
+/**
+ * Unnumbered leaves that start a letter, keyed `<volume>:<rgp_page>`. Leaf 7:350-1
+ * ("XVIIa (Geheim)") is missing from the GitHub edition, so it has no page file.
+ */
+const RGP_LEAVES: Record<string, { source: string; page: number }> = {
+  '7:350-1': { source: '7', page: 362 },
 };
 
 /**
@@ -353,7 +377,7 @@ const RETROBOEKEN_OFFSETS: Record<string, number> = {
  * when the object exists — including the one row (inv 3066) that has a volume
  * but a null page. The page-precise Retroboeken and per-page GitHub links require
  * a parseable first page: rgp_page may hold a multi-page list ("172;173",
- * "28; 29; 33", "350-1"), and parseInt reads the leading integer in every case.
+ * "28; 29; 33"), whose leading integer is the first page.
  */
 function buildPublishedEdition(
   rgpVolume: string | null,
@@ -363,18 +387,23 @@ function buildPublishedEdition(
 
   const githubVolumeUrl = `${GITHUB_RAW_BASE}/full_volumes/GM_${rgpVolume}.txt`;
 
+  const retroboekenUrlFor = (source: string, page: number) =>
+    `${RETROBOEKEN_BASE}#source=${source}&page=${page}&view=imagePane`;
+
+  const leaf = rgpPage != null ? RGP_LEAVES[`${rgpVolume}:${rgpPage.trim()}`] : undefined;
+  if (leaf) {
+    return { retroboekenUrl: retroboekenUrlFor(leaf.source, leaf.page), githubPageUrl: null, githubVolumeUrl };
+  }
+
   const firstPage = rgpPage != null ? parseInt(rgpPage, 10) : NaN;
-  const hasPage = !Number.isNaN(firstPage);
-  const offset = RETROBOEKEN_OFFSETS[rgpVolume];
+  if (Number.isNaN(firstPage)) return { retroboekenUrl: null, githubPageUrl: null, githubVolumeUrl };
 
-  const githubPageUrl = hasPage
-    ? `${GITHUB_RAW_BASE}/txt/GM${rgpVolume}/${rgpVolume}_${firstPage}.txt`
-    : null;
-  const retroboekenUrl = hasPage && offset !== undefined
-    ? `${RETROBOEKEN_BASE}#source=${rgpVolume}&page=${firstPage + offset}&view=imagePane`
-    : null;
-
-  return { retroboekenUrl, githubPageUrl, githubVolumeUrl };
+  const range = [...(RETROBOEKEN_RANGES[rgpVolume] ?? [])].reverse().find((r) => firstPage >= r.from);
+  return {
+    retroboekenUrl: range ? retroboekenUrlFor(range.source, firstPage + range.offset) : null,
+    githubPageUrl: `${GITHUB_RAW_BASE}/txt/GM${rgpVolume}/${rgpVolume}_${firstPage}.txt`,
+    githubVolumeUrl,
+  };
 }
 
 /**

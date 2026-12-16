@@ -213,10 +213,45 @@ function resolveGmVolumes(rows: GmRow[], inventories: LetteredVolumes): void {
  */
 const DELETED_ENTRY_RE = /verwijderd/i;
 
+/**
+ * Corrections to GM source values, applied at build time so the CSV stays as
+ * received (hdl:10622/BHKMWE). Each applies only while the source still holds
+ * `from`; any other value stops the build, so an upstream change gets reviewed.
+ */
+const GM_CORRECTIONS: { id: number; column: string; from: string; to: string; reason: string }[] = [
+  {
+    // Letter of 31 January 1674 (inv. 1291): its heading is on RGP vol. 3 p. 894,
+    // between the letters on pp. 893 and 918. 1674 is the year, past the volume's end.
+    id: 197,
+    column: 'RGP pagina waarop de missive begint',
+    from: '1674',
+    to: '894',
+    reason: 'RGP start page holds the year',
+  },
+];
+
+/** Apply any correction for this record in place; returns the IDs it matched. */
+function applyGmCorrections(record: Record<string, string>): number[] {
+  const id = parseInt(record['ID'], 10);
+  const matched: number[] = [];
+  for (const c of GM_CORRECTIONS.filter((c) => c.id === id)) {
+    matched.push(id);
+    const value = record[c.column]?.trim();
+    if (value === c.to) continue;
+    if (value !== c.from) {
+      throw new Error(`GM correction for ID ${c.id} expects ${c.column} = "${c.from}", found "${value}"; review it`);
+    }
+    record[c.column] = c.to;
+    console.log(`  Corrected GM ID ${c.id}: ${c.column} ${c.from} → ${c.to} (${c.reason})`);
+  }
+  return matched;
+}
+
 async function parseGmCsv(): Promise<GmRow[]> {
   console.log('Parsing Generale Missiven CSV...');
   const rows: GmRow[] = [];
   let skippedDeleted = 0;
+  const corrected = new Set<number>();
 
   return new Promise((resolve, reject) => {
     const parser = parse({
@@ -234,6 +269,12 @@ async function parseGmCsv(): Promise<GmRow[]> {
         const problem = record['Problemen gevonden tijdens handmatige check:'] ?? '';
         if (DELETED_ENTRY_RE.test(problem) && !record['Inv.nr. Nationaal Archief (1.04.02)']?.trim()) {
           skippedDeleted++;
+          return;
+        }
+        try {
+          for (const id of applyGmCorrections(record)) corrected.add(id);
+        } catch (e) {
+          parser.destroy(e as Error);
           return;
         }
 
@@ -263,6 +304,11 @@ async function parseGmCsv(): Promise<GmRow[]> {
         });
       })
       .on('end', () => {
+        const missing = GM_CORRECTIONS.filter((c) => !corrected.has(c.id)).map((c) => c.id);
+        if (missing.length) {
+          reject(new Error(`GM corrections name IDs not in the source: ${missing.join(', ')}`));
+          return;
+        }
         console.log(`  Parsed ${rows.length} GM rows (skipped ${skippedDeleted} marked deleted in the source)`);
         resolve(rows);
       })
