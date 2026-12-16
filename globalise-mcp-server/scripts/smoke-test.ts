@@ -64,6 +64,20 @@ const OPEN_WORLD_BY_TOOL: Record<string, boolean> = {
 // (plan 021), which mutate the in-memory command queue (queue and drain
 // navigate commands) and so are deliberately NOT read-only (rijksmuseum ANN_VIEWER
 // parity). This per-tool map replaces the old blanket readOnly assertion.
+// The viewer-session tools change a queue, so a repeat is not a no-op; every other call is.
+const IDEMPOTENT_BY_TOOL: Record<string, boolean> = {
+  globalise_search_transcriptions: true,
+  globalise_retrieve_document: true,
+  globalise_navigate: true,
+  globalise_view_document_ui: true,
+  globalise_inspect_page_image: true,
+  globalise_find_archival_documents: true,
+  globalise_lookup_commodity: true,
+  globalise_lookup_measure: true,
+  globalise_navigate_viewer: false,
+  globalise_poll_viewer_commands: false,
+};
+
 const READ_ONLY_BY_TOOL: Record<string, boolean> = {
   globalise_search_transcriptions: true,
   globalise_retrieve_document: true,
@@ -154,6 +168,11 @@ async function main() {
     check(
       tool.annotations?.openWorldHint === OPEN_WORLD_BY_TOOL[tool.name],
       `openWorldHint=${OPEN_WORLD_BY_TOOL[tool.name]}: ${tool.name}`,
+    );
+    check(tool.annotations?.destructiveHint === false, `destructiveHint=false: ${tool.name}`);
+    check(
+      tool.annotations?.idempotentHint === IDEMPOTENT_BY_TOOL[tool.name],
+      `idempotentHint=${IDEMPOTENT_BY_TOOL[tool.name]}: ${tool.name}`,
     );
     // Strict schemas: unknown params rejected, not stripped. All five tools are
     // strict — the four data tools via registerJsonTool's .strict() variants,
