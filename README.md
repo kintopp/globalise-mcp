@@ -38,7 +38,7 @@ The easiest way to start is to install the Globalise VOC Research plugin. It add
 
 1. Download [`globalise-voc-research-claude.zip`](https://github.com/kintopp/globalise-mcp/raw/refs/heads/main/globalise-mcp-server/plugin/globalise-voc-research-claude.zip).
 2. In Claude, go to _Settings_ → _Plugins_ → _Browse plugins_ (scroll down to the bottom) → _Add_ → _Upload plugin_ and choose the file.
-3. Open the plugin, go to its _Connectors_ tab, and add the "Globalise" connector.
+3. Open the plugin, go to its _Connectors_ tab, and add the "Globalise-VOC-Research" connector.
 4. If you like, set the permissions for its tools in _Customize_ → _Connectors_, for example to "Always allow".
 
 **N.B.** A free Claude account allows only one custom connector. To make room for it, you will need to remove (not just disable) any existing custom connector in _Customize_ → _Connectors_ first. 

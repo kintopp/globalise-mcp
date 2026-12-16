@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "Globalise": {
+    "Globalise-VOC-Research": {
       "type": "streamable-http",
       "url": "https://globalise-mcp-production.up.railway.app/mcp"
     }

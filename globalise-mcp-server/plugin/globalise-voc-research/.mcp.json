@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "Globalise": {
+    "Globalise-VOC-Research": {
       "type": "http",
       "url": "https://globalise-mcp-production.up.railway.app/mcp"
     }

@@ -149,12 +149,12 @@ check("Agent Plugins manifest $schema", portableManifest.$schema === "https://ag
 // allows no other server keys. The key is the connector's label on both platforms.
 const url = "https://globalise-mcp-production.up.railway.app/mcp";
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-check(".mcp.json points at production", sameJson(readJson(".mcp.json"), { mcpServers: { Globalise: { type: "http", url } } }));
+check(".mcp.json points at production", sameJson(readJson(".mcp.json"), { mcpServers: { "Globalise-VOC-Research": { type: "http", url } } }));
 check(
   "mcp.json points at production",
   sameJson(readJson("mcp.json"), {
     $schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
-    mcpServers: { Globalise: { type: "streamable-http", url } },
+    mcpServers: { "Globalise-VOC-Research": { type: "streamable-http", url } },
   }),
 );
 check("plugin has no top-level bin/", !existsSync(join(PLUGIN_DIR, "bin")));
