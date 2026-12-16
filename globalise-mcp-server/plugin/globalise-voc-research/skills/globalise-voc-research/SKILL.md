@@ -19,8 +19,8 @@ description: >-
 license: MIT
 compatibility: Requires the globalise-mcp-server MCP server and network access.
 metadata:
-  version: "0.14.1"
-  last_updated: "2026-12-12"
+  version: "0.14.2"
+  last_updated: "2026-12-16"
 ---
 
 # Researching VOC archives with the GLOBALISE MCP server

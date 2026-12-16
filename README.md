@@ -159,7 +159,7 @@ When using the transcriptions, please cite:
 
 **APA (7th ed.)**
 
-> Bosse, A. (2026). *GLOBALISE MCP Server* (Version 0.14.1) [Software]. Research and Infrastructure Support (RISE), University of Basel. https://github.com/kintopp/globalise-mcp
+> Bosse, A. (2026). *GLOBALISE MCP Server* (Version 0.14.2) [Software]. Research and Infrastructure Support (RISE), University of Basel. https://github.com/kintopp/globalise-mcp
 
 **BibTeX**
 ```bibtex
@@ -167,7 +167,7 @@ When using the transcriptions, please cite:
   author    = {Bosse, Arno},
   title     = {{GLOBALISE MCP Server}},
   year      = {2026},
-  version   = {0.14.1},
+  version   = {0.14.2},
   publisher = {Research and Infrastructure Support (RISE), University of Basel},
   url       = {https://github.com/kintopp/globalise-mcp},
   orcid     = {0000-0003-3681-1289},
