@@ -12,6 +12,12 @@
  *   - the landing page loses its CSP, or a route loses nosniff/HSTS, or HSTS
  *     gains includeSubDomains (other apps share Railway's up.railway.app)
  *   - responses advertise Express via X-Powered-By
+ *   - a local run listens beyond loopback, or answers a foreign Host on /mcp
+ *     (DNS rebinding); the Host check reaches /health, which Railway probes
+ *     with its own Host
+ *   - a hosted run refuses its Railway domain, or MCP_ALLOWED_ORIGINS=* still
+ *     refuses a foreign Origin or its browser preflight, or turns the check
+ *     off without a log line
  *
  * Requires a prior `npm run build` (runs dist/index.js).
  *
@@ -19,6 +25,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { request } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, finish, waitForHealth } from './test-utils.js';
@@ -42,6 +49,70 @@ const post = (forwardedFor: string) =>
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'x-forwarded-for': forwardedFor },
     body: INIT,
   });
+
+/** Raw request, because fetch() forbids setting Host. */
+const statusWithHost = (port: number, path: string, host: string, method = 'POST'): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const body = method === 'POST' ? INIT : undefined;
+    const req = request(
+      { host: '127.0.0.1', port, path, method, headers: {
+        host, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+        ...(body && { 'content-length': Buffer.byteLength(body) }) } },
+      (res) => { res.resume(); res.on('end', () => resolve(res.statusCode ?? 0)); },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+
+async function hostAndOriginChecks() {
+  console.log('4. Host check and bind, local run');
+  const localPort = PORT + 1;
+  const local = spawn(process.execPath, [serverEntry], {
+    env: { ...process.env, TRANSPORT: 'http', PORT: String(localPort), RAILWAY_PUBLIC_DOMAIN: '', MCP_BIND_HOST: '' },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let localErr = '';
+  local.stderr?.on('data', (c) => { localErr += c; });
+  try {
+    await waitForHealth(local, localPort, 10_000);
+    check(localErr.includes('[HTTP] Bound to: 127.0.0.1'), 'a local run binds 127.0.0.1');
+    check((await statusWithHost(localPort, '/mcp', 'evil.example.com')) === 403, 'a foreign Host on POST /mcp is 403');
+    check((await statusWithHost(localPort, '/mcp', `localhost:${localPort}`)) === 200, 'Host localhost on POST /mcp is 200');
+    check((await statusWithHost(localPort, '/health', 'evil.example.com', 'GET')) === 200, '/health ignores the Host');
+  } finally {
+    local.kill('SIGTERM');
+  }
+
+  console.log('5. hosted run with MCP_ALLOWED_ORIGINS=*');
+  const hostedPort = PORT + 2;
+  const hosted = spawn(process.execPath, [serverEntry], {
+    env: { ...process.env, TRANSPORT: 'http', PORT: String(hostedPort), RAILWAY_PUBLIC_DOMAIN: 'globalise.example.test', MCP_ALLOWED_ORIGINS: '*', MCP_BIND_HOST: '' },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let hostedErr = '';
+  hosted.stderr?.on('data', (c) => { hostedErr += c; });
+  try {
+    await waitForHealth(hosted, hostedPort, 10_000);
+    check(hostedErr.includes('[HTTP] Bound to: all interfaces'), 'a hosted run binds all interfaces');
+    check(hostedErr.includes('[ORIGIN] Validation DISABLED'), 'the disabled Origin check is logged');
+    check((await statusWithHost(hostedPort, '/mcp', 'globalise.example.test')) === 200, 'the Railway domain is an allowed Host');
+    check((await statusWithHost(hostedPort, '/mcp', 'evil.example.com')) === 403, 'a foreign Host is still 403');
+    const foreign = await fetch(`http://127.0.0.1:${hostedPort}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', origin: 'http://evil.example.com' },
+      body: INIT,
+    });
+    check(foreign.status === 200, `a foreign Origin is served (got: ${foreign.status})`);
+    const pre = await fetch(`http://127.0.0.1:${hostedPort}/mcp`, {
+      method: 'OPTIONS',
+      headers: { origin: 'http://evil.example.com', 'access-control-request-method': 'POST',
+        'access-control-request-headers': 'content-type, accept, mcp-protocol-version' },
+    });
+    check(pre.status === 204 && pre.headers.get('access-control-allow-origin') === '*', `a foreign preflight passes (got: ${pre.status})`);
+  } finally {
+    hosted.kill('SIGTERM');
+  }
+}
 
 async function main() {
   const proc = spawn(process.execPath, [serverEntry], {
@@ -103,6 +174,7 @@ async function main() {
     proc.kill('SIGTERM');
   }
 
+  await hostAndOriginChecks();
   finish('HTTP surface');
 }
 

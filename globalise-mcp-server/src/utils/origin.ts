@@ -14,6 +14,8 @@
  *   origins (https://claude.ai) or hostname globs (*.claude.ai). The value
  *   "*" disables the check entirely.
  * - Everything else is denied with 403 and a rate-limited log line.
+ *
+ * The Host check and the bind address for local runs are below.
  */
 
 import { Request, Response, NextFunction } from 'express';
@@ -26,7 +28,8 @@ const DEFAULT_ALLOWED_ORIGINS = [
   '*.claude.com',
   'https://chatgpt.com',
   '*.chatgpt.com',
-  'https://chat.openai.com',
+  '*.openai.com',
+  '*.mistral.ai',
 ];
 
 const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
@@ -129,5 +132,62 @@ export function createOriginGuard() {
     }
 
     deny(origin, res);
+  };
+}
+
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+const LOOPBACK_BINDS = new Set(['localhost', '127.0.0.1', '::1']);
+
+/**
+ * Where to listen. `undefined` keeps Node's default (all interfaces, IPv6
+ * included), which hosted runs need: Railway's edge reaches the container over
+ * IPv6. A local run binds loopback. MCP_BIND_HOST (not HOST, which shells and
+ * toolchains set) overrides both.
+ */
+export function resolveBindHost(env: NodeJS.ProcessEnv): string | undefined {
+  const override = env.MCP_BIND_HOST?.trim();
+  if (override) return override;
+  return env.RAILWAY_PUBLIC_DOMAIN?.trim() ? undefined : '127.0.0.1';
+}
+
+/**
+ * Hosts /mcp answers to: MCP_ALLOWED_HOSTS and the Railway domain plus
+ * loopback; with none configured, loopback only when the bind is loopback.
+ * Empty (a non-loopback bind, nothing configured) turns the check off.
+ */
+export function resolveAllowedHosts(env: NodeJS.ProcessEnv, bindHost: string | undefined): string[] {
+  const configured = [
+    ...(env.MCP_ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    env.RAILWAY_PUBLIC_DOMAIN?.trim(),
+  ].filter((h): h is string => !!h);
+  if (configured.length) return [...configured, ...LOOPBACK_HOSTS];
+  return bindHost !== undefined && LOOPBACK_BINDS.has(bindHost) ? [...LOOPBACK_HOSTS] : [];
+}
+
+/**
+ * Host-header check for /mcp (DNS rebinding against a local run: a page can
+ * point its own name at 127.0.0.1, but the browser still sends that name as
+ * Host). Never mount it on /health: Railway's probe sends its own Host.
+ */
+export function createHostGuard(allowedHosts: string[]) {
+  if (allowedHosts.length === 0) {
+    console.error('[HOST] Validation OFF: non-loopback bind and no MCP_ALLOWED_HOSTS');
+  }
+  return function hostGuard(req: Request, res: Response, next: NextFunction): void {
+    if (allowedHosts.length === 0) {
+      next();
+      return;
+    }
+    let hostname: string | undefined;
+    try {
+      hostname = req.headers.host ? new URL(`http://${req.headers.host}`).hostname : undefined;
+    } catch {
+      hostname = undefined;
+    }
+    if (hostname && allowedHosts.some((h) => h.toLowerCase() === hostname)) {
+      next();
+      return;
+    }
+    res.status(403).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Forbidden: host not allowed' }, id: null });
   };
 }

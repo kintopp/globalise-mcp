@@ -14,7 +14,7 @@ import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import express, { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from 'express';
 import cors from 'cors';
-import { createOriginGuard } from '../utils/origin.js';
+import { createHostGuard, createOriginGuard, resolveAllowedHosts, resolveBindHost } from '../utils/origin.js';
 import { LANDING_PAGE_HTML } from './landing-page.js';
 import { clientFields, ENVELOPE_REVISION } from '../utils/client-fields.js';
 
@@ -156,6 +156,8 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
   // Origin validation on MCP endpoints (spec MUST: 403 on invalid origins).
   // Separate from CORS, which only sets response headers and rejects nothing.
   const originGuard = createOriginGuard();
+  const bindHost = resolveBindHost(process.env);
+  const hostGuard = createHostGuard(resolveAllowedHosts(process.env, bindHost));
 
   // Default legacy: 'stateless' keeps 2025-era clients working — don't set 'reject'.
   const mcpHandler = createMcpHandler(() => logInitialize(createServer()), {
@@ -224,7 +226,7 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
     ? createRateLimiter(rateLimitPerMinute)
     : (_req, _res, next) => next();
 
-  app.post('/mcp', originGuard, rateLimit, parseMcpBody, async (req: Request, res: Response) => {
+  app.post('/mcp', hostGuard, originGuard, rateLimit, parseMcpBody, async (req: Request, res: Response) => {
     try {
       await handleMcp(req, res, req.body);
     } catch (error) {
@@ -265,18 +267,19 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
   };
 
   app.get('/', landingPage);
-  app.get('/mcp', originGuard, landingPage, methodNotAllowed('Method Not Allowed: this server runs stateless Streamable HTTP (POST only)'));
-  app.delete('/mcp', originGuard, methodNotAllowed('Method Not Allowed: stateless server, no sessions to terminate'));
+  app.get('/mcp', hostGuard, originGuard, landingPage, methodNotAllowed('Method Not Allowed: this server runs stateless Streamable HTTP (POST only)'));
+  app.delete('/mcp', hostGuard, originGuard, methodNotAllowed('Method Not Allowed: stateless server, no sessions to terminate'));
 
   // ==========================================================================
   // Start Server
   // ==========================================================================
 
-  const server = app.listen(port, () => {
+  const onListening = () => {
     console.error('='.repeat(65));
     console.error('[HTTP] GLOBALISE MCP Server started');
     console.error(`[HTTP] Version: ${version} (commit ${commit})`);
     console.error(`[HTTP] Listening on: http://localhost:${port}`);
+    console.error(`[HTTP] Bound to: ${bindHost ?? 'all interfaces'}`);
     console.error('[HTTP] Endpoints:');
     console.error(`[HTTP]   POST http://localhost:${port}/mcp     (Streamable HTTP, stateless)`);
     console.error(`[HTTP]   GET  http://localhost:${port}/health`);
@@ -284,7 +287,8 @@ export function createHttpServer(options: HttpServerOptions): HttpServerHandle {
     console.error(`[HTTP] CORS: ${allowedOrigins.join(', ')}`);
     console.error(`[HTTP] Rate limit: ${rateLimitPerMinute > 0 ? `${rateLimitPerMinute}/min per IP on POST /mcp` : 'off'}`);
     console.error('='.repeat(65));
-  });
+  };
+  const server = bindHost === undefined ? app.listen(port, onListening) : app.listen(port, bindHost, onListening);
 
   return { server, closeMcp: () => mcpHandler.close() };
 }

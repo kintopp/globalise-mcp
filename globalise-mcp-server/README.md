@@ -197,7 +197,9 @@ All optional, read straight from `process.env`. The full list with comments is i
 | `ARCHIVAL_DB_URL` | unset | Where to download the index (`.gz`) when it is missing at the path above; unset means no download and the finding-aid tool reports the index as unavailable |
 | `REFERENCE_DB_PATH` | `data/reference.sqlite` | Location of the commodities + measures glossaries |
 | `DEBUG` | `false` | `true` adds a response-length debug line per tool call on stderr |
-| `MCP_ALLOWED_ORIGINS` | claude.ai/claude.com/chatgpt.com | **Enforced** Origin guard: rejects non-allowlisted browser origins with HTTP 403 (spec MUST, DNS-rebinding mitigation). Exact origins or `*.domain` globs; `*` disables. |
+| `MCP_ALLOWED_ORIGINS` | claude.ai, claude.com, chatgpt.com, openai.com, mistral.ai and their subdomains | **Enforced** Origin guard: rejects non-allowlisted browser origins with HTTP 403 (spec MUST, DNS-rebinding mitigation). Exact origins or `*.domain` globs; `*` disables (logged at startup; the public deployment runs this way). |
+| `MCP_ALLOWED_HOSTS` | unset | Comma-separated hostnames `/mcp` answers to, besides localhost and `RAILWAY_PUBLIC_DOMAIN`. A local run accepts only localhost by default; with a non-loopback `MCP_BIND_HOST` and nothing set here the Host check is off (logged at startup). `/health` is never checked. |
+| `MCP_BIND_HOST` | `127.0.0.1`; all interfaces when `RAILWAY_PUBLIC_DOMAIN` is set | HTTP listen address. `railway run` sets `RAILWAY_PUBLIC_DOMAIN` locally too. |
 | `ALLOWED_ORIGINS` | `*` | **Advisory** CORS allowlist — sets `Access-Control-Allow-Origin` response headers only; rejects nothing. Comma-separated; `*` allows all. This is a *separate* var from `MCP_ALLOWED_ORIGINS`: tightening the 403 guard does **not** tighten CORS headers, and vice versa. |
 | `STRUCTURED_CONTENT` | `true` | Set `false` to strip `outputSchema`/`structuredContent` for clients that reject them (MSTY, Jan.ai) |
 
