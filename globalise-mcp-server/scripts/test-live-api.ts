@@ -148,9 +148,8 @@ async function main() {
   const pageLists = new Map<string, Map<number, string>>();
   for (const source of new Set(linked.map((l) => l.source))) {
     const res = await fetch(`https://resources.huygens.knaw.nl/retroboeken/generalemissiven/pages.json?source=${source}`);
-    const body = await res.json() as { page_index: number; number: string | number }[] | { pages: { page_index: number; number: string | number }[] };
-    const entries = Array.isArray(body) ? body : body.pages;
-    pageLists.set(source, new Map(entries.map((e) => [Number(e.page_index), String(e.number)])));
+    const body = await res.json() as Record<string, { page_index: string; number: string }[]>;
+    pageLists.set(source, new Map((body[source] ?? []).map((e) => [Number(e.page_index), e.number])));
   }
   const firstPageLabel = (rgpPage: string) => (/^\d+-\d+$/.test(rgpPage.trim()) ? rgpPage.trim() : String(parseInt(rgpPage, 10)));
   const misses = linked.filter((l) => pageLists.get(l.source)?.get(l.page) !== firstPageLabel(l.rgpPage));
