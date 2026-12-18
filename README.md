@@ -30,6 +30,8 @@ The system is designed to let you search, explore and ask questions about the Gl
 
 ### Installation
 
+IMPORTANT: The hosted MCP server will be _shut down_ at the end of 2026. Please see the deprecation notice at the top of this README for details.
+
 #### Hosted
 
 The easiest way to start is to install the Globalise VOC Research plugin. It adds the hosted version of the server as a connector, together with the research skill (see below) that tells the AI assistant how to use it. The server needs no account or sign-in information. The public deployment accepts requests from any web origin, because the server only reads. A copy you run yourself checks the Origin and Host headers by default (see [Environment Variables](globalise-mcp-server/README.md#environment-variables)). Note: If you are on a free subscription plan, the use of an MCP server will consume your free usage quickly.
