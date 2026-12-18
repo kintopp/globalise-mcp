@@ -30,7 +30,7 @@ The system is designed to let you search, explore and ask questions about the Gl
 
 ### Installation
 
-IMPORTANT: The hosted MCP server will be _shut down_ at the end of 2026. Please see the deprecation notice at the top of this README for details.
+> **IMPORTANT**: This hosted MCP server will be _turned off_ at the end of 2026. Please see the deprecation notice at the top of this README for details.
 
 #### Hosted
 
