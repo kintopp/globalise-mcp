@@ -1,5 +1,7 @@
 # GLOBALISE MCP Server
 
+> **IMPORTANT**: The hosted instance of this server has been _turned off_ in deference to the [official MCP server](https://globalise.nl/content/ai-assistant) of the [Globalise project](https://globalise.nl/). The hosted URL (`https://globalise-mcp-production.up.railway.app/mcp`) in the instructions below no longer works. The code remains available to run locally, but there are currently no plans to update it to draw on the Globalise project's new APIs and resources.
+
 ## Overview
 
 A TypeScript MCP server, built on the official [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), that exposes ten tools over two transports: **stdio** for local hosts (Claude Desktop, ChatGPT Desktop) and **Streamable HTTP** (Express) for web hosts and the hosted Railway instance. The tools fall into two groups. The transcription tools (`search`, `retrieve`, `navigate`, `inspect_page_image`) proxy the upstream GLOBALISE services — the Gloccoli search API, TextRepo text storage, AnnoRepo annotations, and the Dutch National Archives IIIF image service — behind a unified client with caching, a byte-budget response trimmer, and structured error mapping. The archival finding-aid and glossary tools run entirely offline against bundled SQLite databases (an FTS5-indexed TANAP archival index plus the commodities and weights-&-measures reference glossaries), read via Node's built-in `node:sqlite` — the dependency tree is pure JavaScript, with no native binaries.
